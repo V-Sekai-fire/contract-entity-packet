@@ -24,7 +24,7 @@ def main : IO Unit := do
   IO.FS.writeFile "build/packet_golden.csv" out
   IO.println s!"wrote build/packet_golden.csv (64 vectors)"
 
-  let mut full := "hex,gid,pumx,pumy,pumz,velx,vely,velz,accx,accy,accz,hlc,class_owner,sub_index,rotx,roty,rotz,payload\n"
+  let mut full := "hex,gid,pumx,pumy,pumz,velx,vely,velz,accx,accy,accz,hlc,class_owner,sub_index,swing_x,swing_z,twist,payload\n"
   for n in [0:64] do
     let p := mk n
     full := full ++ s!"{hex (encode p)},{p.gid},{p.posUm.1},{p.posUm.2.1},{p.posUm.2.2},{p.vel.1},{p.vel.2.1},{p.vel.2.2},{p.accel.1},{p.accel.2.1},{p.accel.2.2},{p.hlc},{p.classOwner},{p.subIndex},{p.rot.1},{p.rot.2.1},{p.rot.2.2},{hex p.payload}\n"
