@@ -39,9 +39,9 @@ that has to read these bytes agrees. Assert the property where it is consumed.
 
 `packet_golden.csv` lists the position, velocity and acceleration of each packet and two payload bytes. Other repositories read it by column position, so its columns and its 64 rows do not change. `packet_golden_full.csv` is a second file from the same run of `packet_emit`, with the same 64 packets in the same order and the same `hex`, and one column for every field of `Packet`:
 
-`hex,gid,pumx,pumy,pumz,velx,vely,velz,accx,accy,accz,hlc,class_owner,sub_index,rotx,roty,rotz,payload`
+`hex,gid,pumx,pumy,pumz,velx,vely,velz,accx,accy,accz,hlc,class_owner,sub_index,swing_x,swing_z,twist,payload`
 
-`payload` is the 40 payload bytes as 80 lowercase hex characters. `rotx`, `roty` and `rotz` are the three wire slots in order (swing X, swing Z, twist about Y), as `SWING_TWIST.md` describes. The two reserved bytes are not a column; they are the last four characters of `hex` and are zero.
+`payload` is the 40 payload bytes as 80 lowercase hex characters. `swing_x`, `swing_z` and `twist` are the three wire slots in order (swing X, swing Z, twist about Y), as `SWING_TWIST.md` describes. The two reserved bytes are not a column; they are the last four characters of `hex` and are zero.
 
 `lake exe golden_check [path]` reads the committed file, or the path it is given. For each row it decodes `hex`, compares each decoded field with the text in its column (the decimal text must be equal, so a leading zero or a plus sign is a failure), compares the payload, encodes the decoded packet and compares the result with `hex`. The last step is what catches a nonzero reserved byte. It also requires the header row, 64 rows, and that row `n` holds the `hex` of the generator's packet `n`. The check has its own list of the columns and does not share a formatter with the emitter, so a column written in the wrong order by one of them is a failure.
 
