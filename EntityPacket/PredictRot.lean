@@ -167,6 +167,12 @@ structure FixedQuat where
   w : Int
   deriving Repr, BEq
 
+structure LogVector where
+  x : Int
+  y : Int
+  z : Int
+  deriving Repr, BEq
+
 namespace FixedQuat
 
 def identity : FixedQuat := ⟨0, 0, 0, ROT_ONE⟩
@@ -187,6 +193,8 @@ def alignTo (reference q : FixedQuat) : FixedQuat := if dot reference q < 0 then
 def vectorLength (q : FixedQuat) : Int := isqrt (q.x * q.x + q.y * q.y + q.z * q.z)
 
 end FixedQuat
+
+def LogVector.length (l : LogVector) : Int := isqrt (l.x * l.x + l.y * l.y + l.z * l.z)
 
 /-- The rotation of three `rot` codes, `swing * twist` as `decodeRot` builds it. -/
 def quatOfCodes (swingX swingZ twist : Int) : FixedQuat :=
@@ -226,13 +234,89 @@ def codesOfQuatWith (round : Int → Int → Int) (q : FixedQuat) : Int × Int �
 
 def codesOfQuat : FixedQuat → Int × Int × Int := codesOfQuatWith rdiv
 
+/-- The half-angle log of a unit quaternion: `axis * atan2(|v|, w)`. -/
+def logHalf (q : FixedQuat) : LogVector :=
+  let length := q.vectorLength
+  if length == 0 then ⟨0, 0, 0⟩ else
+    let half := cordicAtan2 length q.w
+    ⟨Int.tdiv (q.x * half) length, Int.tdiv (q.y * half) length, Int.tdiv (q.z * half) length⟩
+
+/-- Godot's `get_nearest_log`, in half angles: the log of `q` shifted by whole turns to the one
+    nearest `neighbor`. A quaternion with no axis takes the neighbor's. -/
+def nearestLogHalf (q : FixedQuat) (neighbor : LogVector) : LogVector :=
+  let length := q.vectorLength
+  let half := cordicAtan2 length q.w
+  let (axis, axisLength) : LogVector × Int :=
+    if length == 0 then (neighbor, neighbor.length) else (⟨q.x, q.y, q.z⟩, length)
+  if axisLength == 0 then ⟨0, 0, 0⟩ else
+    let projection := Int.tdiv (neighbor.x * axis.x + neighbor.y * axis.y + neighbor.z * axis.z) axisLength
+    let magnitude := half + rdiv (projection - half) ROT_TURN * ROT_TURN
+    ⟨Int.tdiv (axis.x * magnitude) axisLength, Int.tdiv (axis.y * magnitude) axisLength,
+     Int.tdiv (axis.z * magnitude) axisLength⟩
+
+def clampLog (value : Int) : Int :=
+  if value > ROT_LOG_LIMIT then ROT_LOG_LIMIT else if value < -ROT_LOG_LIMIT then -ROT_LOG_LIMIT else value
+
+/-- The inverse of `logHalf`: `(axis * sin|l|, cos|l|)`. -/
+def expHalf (l : LogVector) : FixedQuat :=
+  let clamped : LogVector := ⟨clampLog l.x, clampLog l.y, clampLog l.z⟩
+  let length := clamped.length
+  if length == 0 then FixedQuat.identity else
+    let (cosine, sine) := cordicCosSin length
+    ⟨Int.tdiv (clamped.x * sine) length, Int.tdiv (clamped.y * sine) length,
+     Int.tdiv (clamped.z * sine) length, cosine⟩
+
+/-! ## The makima in log space -/
+
+/-- One axis of the makima value `ahead` ticks after `to`. `spacing`, `gapPre` and `gapPrePre`
+    are d1, d2 and d3; a gap of 0 is a coincident sample. Post and post-post coincide with `to`,
+    so their slopes are Akima's edge extrapolations. Godot's Hermite at weight
+    `s = (spacing + ahead) / spacing` with `toT = spacing`, multiplied through by `spacing^3`. -/
+def makimaAxis (spacing gapPre gapPrePre ahead prePre pre fromValue toValue : Int) : Int :=
+  let slopeFrom := Int.tdiv (toValue - fromValue) spacing
+  let slopePre := if gapPre == 0 then slopeFrom else Int.tdiv (fromValue - pre) gapPre
+  let slopePost := 2 * slopeFrom - slopePre
+  let slopePrePre := if gapPrePre == 0 then 2 * slopePre - slopeFrom else Int.tdiv (pre - prePre) gapPrePre
+  let slopePostPost := 2 * slopePost - slopeFrom
+  let tangentFrom := tang slopePrePre slopePre slopeFrom slopePost
+  let tangentTo := tang slopePre slopeFrom slopePost slopePostPost
+  let d := spacing
+  let u := spacing + ahead
+  rdiv (d * d * d * fromValue + (-2 * u * u * u + 3 * u * u * d) * (toValue - fromValue)
+      + (u * u * u - 2 * u * u * d + u * d * d) * d * tangentFrom + (u * u * u - u * u * d) * d * tangentTo)
+    (d * d * d)
+
+def clampTicks (ticks : Int) : Int :=
+  if ticks < 0 then 0 else if ticks > ROT_TICKS_MAX then ROT_TICKS_MAX else ticks
+
 abbrev Codes := Int × Int × Int
 
 def quatOfCodeTriple (codes : Codes) : FixedQuat := quatOfCodes codes.1 codes.2.1 codes.2.2
 
-/-- The predicted `rot` codes `lag` ticks after s0. For now the newest sample is held, as the
-    hand track does today; `RotPredictCheck.lean` states what the makima must do. -/
-def predictRotCodesWith (_round : Int → Int → Int) (_s3 _s2 _s1 s0 : Codes) (_d3 _d2 _d1 _lag : Int) : Codes := s0
+/-- The predicted `rot` codes `lag` ticks after s0. `s0` is the newest sample and `s3` the
+    oldest; `d1 = t0 - t1`, `d2 = t1 - t2`, `d3 = t2 - t3`. Spacings and the lag are clamped to
+    [0, 64]. With no lag, or with s0 alone (`d1 = 0`), the prediction is s0 unchanged. -/
+def predictRotCodesWith (round : Int → Int → Int) (s3 s2 s1 s0 : Codes) (d3 d2 d1 lag : Int) : Codes :=
+  let spacing := clampTicks d1
+  let ahead := clampTicks lag
+  if spacing == 0 || ahead == 0 then s0 else
+    let quatFrom := quatOfCodeTriple s1
+    let quatPre := quatFrom.alignTo (quatOfCodeTriple s2)
+    let quatPrePre := quatPre.alignTo (quatOfCodeTriple s3)
+    let quatTo := quatFrom.alignTo (quatOfCodeTriple s0)
+    let step := logHalf (quatFrom.conj.mul quatTo)
+    let weightTimes (c : Int) := Int.tdiv (c * (spacing + ahead)) spacing
+    let blend := quatFrom.mul (expHalf ⟨weightTimes step.x, weightTimes step.y, weightTimes step.z⟩)
+    let inverse := blend.conj
+    let logFrom := logHalf (inverse.mul quatFrom)
+    let logTo := logHalf (inverse.mul quatTo)
+    let logPre := logHalf (inverse.mul quatPre)
+    let logPrePre := nearestLogHalf (inverse.mul quatPrePre) logPre
+    let axis := makimaAxis spacing (clampTicks d2) (clampTicks d3) ahead
+    let value : LogVector :=
+      ⟨axis logPrePre.x logPre.x logFrom.x logTo.x, axis logPrePre.y logPre.y logFrom.y logTo.y,
+       axis logPrePre.z logPre.z logFrom.z logTo.z⟩
+    codesOfQuatWith round (blend.mul (expHalf value))
 
 def predictRotCodes : Codes → Codes → Codes → Codes → Int → Int → Int → Int → Codes :=
   predictRotCodesWith rdiv
