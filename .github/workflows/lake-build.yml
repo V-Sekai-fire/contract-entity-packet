@@ -90,6 +90,32 @@ jobs:
           mkdir -p build/plant-heartbeat
           python3 -c "s=open('build/entity_heartbeat.mjs').read(); o='tick: view.getBigUint64(HEARTBEAT_OFF.TICK, true)'; assert o in s; open('build/plant-heartbeat/entity_heartbeat.mjs','w').write(s.replace(o,'tick: view.getBigUint64(HEARTBEAT_OFF.DURABLE_TICK, true)'))"
           ! node test/heartbeat_golden.mjs build/plant-heartbeat/entity_heartbeat.mjs build/heartbeat_golden.csv
+      # A prop's payload, its angular velocity and the tick of its pose: its properties, a reader that
+      # skips the class byte, and the C and JavaScript codecs held to the Lean bytes.
+      - name: Prop payload properties
+        run: |
+          lake build prop_payload_check
+          lake exe prop_payload_check
+      - name: A prop payload reader that skips the class byte is caught
+        run: "! lake exe prop_payload_check plant"
+      - name: A prop payload reader that refuses a set reserved byte is caught
+        run: "! lake exe prop_payload_check plant-reserved"
+      - name: The committed prop payload header, module and vectors are still the emitted ones
+        run: |
+          diff -u entity_prop_payload.h build/entity_prop_payload.h
+          diff -u entity_prop_payload.mjs build/entity_prop_payload.mjs
+          diff -u prop_payload_golden.csv build/prop_payload_golden.csv
+      - name: The C prop payload codec agrees with the Lean bytes
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I build test/prop_payload_golden.c -o build/prop_payload_golden
+          ./build/prop_payload_golden build/prop_payload_golden.csv
+      - name: The JavaScript prop payload codec agrees with the Lean bytes
+        run: node test/prop_payload_golden.mjs build/entity_prop_payload.mjs build/prop_payload_golden.csv
+      - name: A JavaScript reader that reads the tick at the angular velocity's offset is caught
+        run: |
+          mkdir -p build/plant-prop-payload
+          python3 -c "s=open('build/entity_prop_payload.mjs').read(); o='tick: view.getBigUint64(PROP_OFF.TICK, true)'; assert o in s; open('build/plant-prop-payload/entity_prop_payload.mjs','w').write(s.replace(o,'tick: view.getBigUint64(PROP_OFF.ANG_VEL, true)'))"
+          ! node test/prop_payload_golden.mjs build/plant-prop-payload/entity_prop_payload.mjs build/prop_payload_golden.csv
       - name: Rotation converters round trip and catch their planted defects
         run: |
           lake build rot_check

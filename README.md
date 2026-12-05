@@ -16,7 +16,7 @@ The top byte of `class_owner` is a class, and the low 24 bits are the owner. `En
 | 1 | `avatar` | a player's avatar root | 0 |
 | 2 | `tracked_part` | head, hands, hips of a player | the part |
 | 3 | `persona` | a simulated persona that is not a player | 0 |
-| 4 | `prop` | a moving thing with a mesh; the payload names the mesh and scale | the part, 0 is the whole |
+| 4 | `prop` | a moving thing with a mesh; the payload holds what changes every tick (see Prop payload) | the part, 0 is the whole |
 | 5 | `camera` | a camera | 0 |
 | 6 | `light` | a light | 0 |
 | 7 | `node` | a transform with nothing to draw | 0 |
@@ -29,6 +29,20 @@ The numbers are the contract: never reuse or renumber one, only append. The proo
 ## Heartbeat
 
 Command type 1 is the island heartbeat. A node that steps an island sends it to every session, several times a second. Its data fills run A: `zone` (u32 at 4), `owner` (u64 at 8, the node that holds the island's lease), `epoch` (u64 at 16, the lease's fence token), `tick` (u64 at 24, the island tick of the newest frames sent) and `durable_tick` (u64 at 32, the last tick committed). `class_owner` is 0x80000000, `sub_index` is 0x00240001, and every other byte is zero, `gid` included. A receiver reads the class byte, byte 51, before `sub_index`, because `sub_index` means something else in every other class. `EntityPacket/Heartbeat.lean` specifies it, and `entity_heartbeat.h`, `entity_heartbeat.mjs` and `heartbeat_golden.csv` are emitted from it.
+
+## Prop payload
+
+A prop's payload holds only what changes every tick: `ang_vel` (three Int16 at 62, a rotation-vector rate, 1024 codes per rad/s) and `tick` (u64 at 68). Bytes 76-97 are reserved: senders write zero and receivers ignore them, so a later field can use them. A prop's mesh and scale do not change every tick, so they are not in the payload. No message carries them yet; a later catalog or spawn message will.
+
+`tick` has one offset and two clocks, by direction, and the two are never compared:
+
+- On a STATE frame from the authority, `tick` is the island tick whose committed state the pose is: the same counter as the island heartbeat's `tick`. Tick 0 is the island's genesis, a real tick. A receiver keeps the newest tick for each (zone, gid) and drops a frame whose tick is strictly lower.
+  - While the island has a lease, it sends a frame only after the frame's tick is committed, and its tick never goes down: a node that starts to host it, by claim, merge, replica promotion, resume or seed restart, continues the tick at a higher epoch.
+  - The tick starts again from 0 only on a node that hosts the island without a lease, which counts its own ticks, or after the store is wiped. So a receiver forgets the ticks it keeps when it reconnects, and when it accepts a lower epoch for the zone.
+- On a push from a page, `tick` is the page's own tick: 64 a second from page load, starting at 1 and never going down. The authority keeps the newest tick it has applied from each session for each gid, and drops a push whose tick is strictly lower. It forgets the kept tick when the session grabs or takes the gid.
+  - Tick 0 means the push is not stamped. The authority never drops it for its tick: it orders and spaces it by its arrival, as before pushes carried a tick, and the kept tick does not change.
+
+Both readers drop only a strictly lower tick. A sender that does not stamp `tick` yet writes 0 in every packet, so its receiver behaves as it did before the field existed, and either side can change first. `EntityPacket/PropPayload.lean` specifies it, and `entity_prop_payload.h`, `entity_prop_payload.mjs` and `prop_payload_golden.csv` are emitted from it.
 
 ## What it is for
 
