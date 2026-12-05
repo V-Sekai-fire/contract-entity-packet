@@ -28,9 +28,9 @@ The numbers are the contract: never reuse or renumber one, only append. The proo
 
 ## Heartbeat
 
-Command type 1 is the island heartbeat. A node that steps an island sends it to every session, several times a second. Its data fills run A: `zone` (u32 at 4), `owner` (u64 at 8, the node that holds the island's lease), `epoch` (u64 at 16, the lease's fence token), `tick` (u64 at 24, the island tick it is sent for) and `durable_tick` (u64 at 32, the last tick committed). `class_owner` is 0x80000000, `sub_index` is 0x00240001, and every other byte is zero, `gid` included. A receiver reads the class byte, byte 51, before `sub_index`, because `sub_index` means something else in every other class. `EntityPacket/Heartbeat.lean` specifies it, and `entity_heartbeat.h`, `entity_heartbeat.mjs` and `heartbeat_golden.csv` are emitted from it.
+Command type 1 is the island heartbeat. A node that steps an island sends it to every session, several times a second. Its data fills run A: `zone` (u32 at 4), `owner` (u64 at 8, the node that holds the island's lease), `epoch` (u64 at 16, the lease's fence token), `tick` (u64 at 24, the island's HLC for the tick it is sent for) and `durable_tick` (u64 at 32, the island's HLC for the last tick committed). `class_owner` is 0x80000000, `sub_index` is 0x00240001, and every other byte is zero, `gid` included. A receiver reads the class byte, byte 51, before `sub_index`, because `sub_index` means something else in every other class. `EntityPacket/Heartbeat.lean` specifies it, and `entity_heartbeat.h`, `entity_heartbeat.mjs` and `heartbeat_golden.csv` are emitted from it.
 
-A node sends an island's heartbeat for tick T before that tick's frames; `tick` is T. It sends one on the first tick it steps the island, so a receiver hears an epoch before the frames stamped under it. The network can still lose or reorder a heartbeat, so no receiver rule depends on this order.
+A node sends an island's heartbeat for tick T before that tick's frames; `tick` is T's stamp, the word T's frames carry. It sends one on the first tick it steps the island, so a receiver hears an epoch before the frames stamped under it. The network can still lose or reorder a heartbeat, so no receiver rule depends on this order.
 
 ## Prop payload
 
@@ -38,13 +38,26 @@ A prop's payload holds only what changes every tick: `ang_vel` (three Int16 at 6
 
 `tick` has one offset and two clocks, by direction, and the two are never compared:
 
-- On a STATE frame from the authority, `tick` is the island tick whose committed state the pose is: the same counter as the island heartbeat's `tick`. Tick 0 is the island's genesis, a real tick. A receiver keeps the newest tick for each (zone, gid) and drops a frame whose tick is strictly lower.
-  - While the island has a lease, it sends a frame only after the frame's tick is committed, and its tick never goes down: a node that starts to host it, by claim, merge, replica promotion, resume or seed restart, continues the tick at a higher epoch.
-  - The tick starts again from 0 only on a node that hosts the island without a lease, which counts its own ticks, or after the store is wiped. So a receiver forgets the ticks it keeps when it reconnects, and when it accepts a lower epoch for the zone.
+- On a STATE frame from the authority, `tick` is the island's HLC for the tick whose committed state the pose is (see Island clock): the same word as the island heartbeat's `tick` for that tick. A stamp is never 0. A receiver keeps the newest tick for each (zone, gid) and drops a frame whose tick is strictly lower.
+  - While the island has a lease, it sends a frame only after the frame's tick is committed, and its tick never goes down: a node that starts to host it, by claim, merge, replica promotion, resume or seed restart, reads the island's last committed HLC with its durable tick and applies `Hlc.recv` to it before its first stamp.
+  - With no lease, the stamp comes from `Hlc.send` over the node's clock. After a store wipe, the island has no committed HLC, which reads as 0, so a host whose clock is behind can stamp lower than before. So a receiver forgets the ticks it keeps when it reconnects, and when it accepts a lower epoch for the zone.
 - On a push from a page, `tick` is the page's own tick: 64 a second from page load, starting at 1 and never going down. The authority keeps the newest tick it has applied from each session for each gid, and drops a push whose tick is strictly lower. It forgets the kept tick when the session grabs or takes the gid.
   - Tick 0 means the push is not stamped. The authority never drops it for its tick: it orders and spaces it by its arrival, as before pushes carried a tick, and the kept tick does not change.
 
 Both readers drop only a strictly lower tick. A sender that does not stamp `tick` yet writes 0 in every packet, so its receiver behaves as it did before the field existed, and either side can change first. `EntityPacket/PropPayload.lean` specifies it, and `entity_prop_payload.h`, `entity_prop_payload.mjs` and `prop_payload_golden.csv` are emitted from it.
+
+## Island clock
+
+An island's tick, on a STATE frame and in the heartbeat's `tick` and `durable_tick`, is the island's hybrid logical clock for that tick: a word in the format of `hlc`, 48 bits of milliseconds and 16 bits of counter. It is not a count of steps. Physics never reads it, and the difference of two stamps is not a number of steps.
+
+- When a host stages a tick, it stamps the tick once, with `Hlc.send` over its own clock, and commits the stamp with the tick. A resend of the staged tick carries the same stamp.
+- A node that starts to host the island, by claim, merge, replica promotion, resume or seed restart, reads the island's last committed HLC with its durable tick and applies `Hlc.recv` to it before its first stamp.
+
+So no host stamps a tick at or below a committed one, whatever its clock says. A host whose clock is behind the committed milliseconds keeps them, and counts its ticks in the counter until its clock passes them. When the counter would overflow, `Hlc` refuses to stamp, and the host stages no tick until its clock passes the stamp's milliseconds. At 64 ticks a second, that takes a clock about 17 minutes behind.
+
+With no lease, the stamp comes from `Hlc.send` over the node's clock. After a store wipe, the island has no committed HLC, which reads as 0, so a host whose clock is behind can stamp below the ticks that a receiver keeps. The receiver forgets them when it accepts the lower epoch. When the epoch is not lower, it drops the new frames until the host's clock passes the kept stamps, which takes as long as the host's clock is behind the clock that stamped them.
+
+`EntityPacket/IslandClock.lean` specifies it. `island_clock_golden.csv` is emitted from its schedules: a restart whose clock stepped back, takeovers by a node whose clock is behind and one whose clock is ahead, a resend, a store wipe, and a full counter. Each row gives a step's inputs and outputs, so a host can replay them. `lake exe island_clock_check` runs its properties on those schedules and on 2000 random ones.
 
 ## What it is for
 

@@ -10,10 +10,11 @@ under which lease (the node that owns it and the lease's epoch), and how far the
 A client that stops hearing it for a zone knows the authority is gone before a frame could tell
 it, and a client that hears a higher epoch knows the island has a new owner.
 
-A node sends an island's heartbeat for tick T before that tick's frames, and its `tick` is T. It
-sends one on the first tick it steps the island, so a receiver hears an epoch before the frames
-stamped under it. The network can still lose or reorder a heartbeat, so no receiver rule depends
-on this order.
+A node sends an island's heartbeat for tick T before that tick's frames, and its `tick` is T's
+stamp: the island's HLC for T (`IslandClock.lean`), the word that T's frames carry. It sends one on
+the first tick it steps the island, so a receiver hears an epoch before the frames stamped under
+it. The network can still lose or reorder a heartbeat, so no receiver rule depends on this
+order.
 
 It is a `command` packet, so it is the same hundred bytes as every frame and is told apart by the
 class byte, not by its length. The five fields fill data run A exactly and every other byte is
@@ -25,8 +26,10 @@ def COMMAND_ISLAND_HEARTBEAT : UInt32 := 1
 
 /-- What a heartbeat says. `owner` is the node that holds the island's lease and `epoch` the lease's
     fence token. Both are 64 bits in the lease, so the owner cannot ride the 24 owner bits of
-    `classOwner`. `tick` is the island tick T the heartbeat is sent for, before T's frames, which
-    carry T. `durableTick` is the last tick the node committed, which is never after `tick`. -/
+    `classOwner`. `tick` is the stamp of the island tick T that the heartbeat is sent for, before
+    T's frames, which carry the same stamp. `durableTick` is the stamp of the last tick the node
+    committed, which is never above `tick`. Both are the island's `Hlc` words (`IslandClock.lean`).
+    -/
 structure IslandHeartbeat where
   zone : UInt32
   owner : UInt64

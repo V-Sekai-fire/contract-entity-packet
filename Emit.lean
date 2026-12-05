@@ -4,6 +4,7 @@ import EntityPacket.EmitPy
 import EntityPacket.EmitPredict
 import EntityPacket.EmitHeartbeat
 import EntityPacket.EmitPropPayload
+import EntityPacket.EmitIslandClock
 open EntityPacket
 
 -- Three outputs, and they are the same claim three times.
@@ -50,6 +51,8 @@ def main : IO Unit := do
   IO.println "wrote build/entity_prop_payload.mjs (a prop's payload: angular velocity and tick)"
   IO.FS.writeFile "build/prop_payload_golden.csv" propPayloadGolden
   IO.println s!"wrote build/prop_payload_golden.csv ({PROP_PAYLOAD_GOLDEN_ROWS} prop packets)"
+  IO.FS.writeFile "build/island_clock_golden.csv" islandClockGolden
+  IO.println s!"wrote build/island_clock_golden.csv ({islandClockGoldenRows} steps of {IslandClock.goldenCases.length} schedules)"
   IO.FS.writeFile "build/entity_predict.h" predictHeader
   IO.println "wrote build/entity_predict.h (makima displacement and rotation kernels, 128 bit products)"
   IO.FS.writeFile "build/predict_golden.csv" predictGolden

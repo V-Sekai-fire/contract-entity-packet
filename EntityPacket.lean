@@ -3,6 +3,7 @@ import EntityPacket.Classes
 import EntityPacket.Gen
 import EntityPacket.Heartbeat
 import EntityPacket.PropPayload
+import EntityPacket.IslandClock
 import EntityPacket.Predict
 import EntityPacket.PredictRot
 import EntityPacket.PredictRotBound

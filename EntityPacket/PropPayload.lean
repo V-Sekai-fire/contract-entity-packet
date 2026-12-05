@@ -13,15 +13,18 @@ later field can use them.
 
 The tick comes from one of two clocks, by direction, and the two are never compared:
 
-* A STATE frame, from the authority, carries the island tick whose committed state its pose is: the
-  same counter as the island heartbeat's `tick` (`Heartbeat.lean`). Tick 0 is the island's genesis,
-  a real tick, and sorts first. A receiver keeps the newest tick for each (zone, gid) and drops a
+* A STATE frame, from the authority, carries the tick whose committed state its pose is, as the
+  island's hybrid logical clock for that tick: an `Hlc` word, the same word as the island
+  heartbeat's `tick` for that tick (`Heartbeat.lean`). `IslandClock.lean` says how a host stamps
+  it, and a stamp is never 0. A receiver keeps the newest tick for each (zone, gid) and drops a
   frame whose tick is strictly lower. While the island has a lease, the island sends a frame only
   after the frame's tick is committed, and its tick never goes down: a node that starts to host the
-  island, by claim, merge, replica promotion, resume or seed restart, continues it at a higher
-  epoch. It starts again from 0 only on a node that hosts the island without a lease, which counts
-  its own ticks, or after the store is wiped. So a receiver forgets the ticks it keeps when it
-  reconnects, and when it accepts a lower epoch for the zone.
+  island, by claim, merge, replica promotion, resume or seed restart, reads the island's last
+  committed HLC with its durable tick and applies `Hlc.recv` to it before its first stamp. With no
+  lease, the stamp comes from `Hlc.send` over the node's clock. After a store wipe, the island has
+  no committed HLC, which reads as 0, so a host whose clock is behind can stamp lower than before.
+  So a receiver forgets the ticks it keeps when it reconnects, and when it accepts a lower epoch
+  for the zone.
 * A push, from a page, carries the page's own tick: 64 a second from page load, starting at 1 and
   never going down. The authority keeps the newest tick it has applied from each session for each
   gid, drops a push whose tick is strictly lower, and forgets the kept tick when the session grabs
