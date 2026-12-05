@@ -73,8 +73,13 @@ def readPropFields (b : Bytes) : PropPayload :=
   { angVel := (getI16 b PROP_OFF_ANG_VEL, getI16 b (PROP_OFF_ANG_VEL + 2), getI16 b (PROP_OFF_ANG_VEL + 4))
     tick := getU64 b PROP_OFF_TICK }
 
-/-- The payload of the prop in `b`, or `none` when `b` is not one. Nothing reads a prop's payload yet. -/
-def readPropPayload (_b : Bytes) : Option PropPayload := none
+/-- The payload of the prop in `b`, or `none` when `b` is not one: not exactly `SIZE` bytes, or a
+    class byte other than `prop`. Every other class reads the payload its own way, a command's as
+    its data. The reserved bytes are not read. -/
+def readPropPayload (b : Bytes) : Option PropPayload :=
+  if b.size == SIZE && getU32 b OFF_CLASS_OWNER >>> 24 == Class.prop.toByte.toUInt32 then
+    some (readPropFields b)
+  else none
 
 /-- A payload from a seed, for the golden vectors and the sweep in `prop_payload_check`. Seed 0 is
     every field zero, seed 1 every bit set, and seed 2 the extremes of the angular velocity codes
@@ -101,6 +106,9 @@ def propPacket (n : Nat) : Bytes :=
 /-- The payload the README and the consumers show: 1 rad/s about x and -2 rad/s about y, at tick 1000. -/
 def EXAMPLE_PROP_PAYLOAD : PropPayload := ⟨(1024, -2048, 0), 1000⟩
 
+#guard readPropPayload (encode { mk 0 with
+  classOwner := Class.prop.toByte.toUInt32 <<< 24, payload := propPayloadBytes EXAMPLE_PROP_PAYLOAD })
+    == some EXAMPLE_PROP_PAYLOAD
 #guard hex (propPayloadBytes EXAMPLE_PROP_PAYLOAD) ==
   "000400f80000" ++ "e803000000000000" ++ "00000000000000000000000000000000000000000000"
 

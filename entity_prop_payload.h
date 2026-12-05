@@ -52,12 +52,15 @@ static inline void xr_prop_payload_write(const xr_prop_payload_t *p, uint8_t *pa
 	xr__pu64(packet + XR_PROP_OFF_TICK, p->tick);
 }
 
-/* 0: nothing reads a prop's payload yet. */
+/* 1 and the payload in `p` when the `count` bytes at `packet` are a prop; 0 and `p` untouched when
+ * not: not exactly XR_PACKET_SIZE bytes, or a class byte other than XR_PACKET_CLASS_PROP. The
+ * reserved bytes are not read. */
 static inline int xr_prop_payload_read(const uint8_t *packet, size_t count, xr_prop_payload_t *p) {
-	(void)packet;
-	(void)count;
-	(void)p;
-	return 0;
+	if (count != XR_PACKET_SIZE || (xr__gu32(packet + XR_PACKET_OFF_CLASS_OWNER) >> 24) != (uint32_t)XR_PACKET_CLASS_PROP)
+		return 0;
+	for (int axis = 0; axis < 3; axis++) p->ang_vel[axis] = xr__gi16(packet + XR_PROP_OFF_ANG_VEL + 2 * axis);
+	p->tick = xr__gu64(packet + XR_PROP_OFF_TICK);
+	return 1;
 }
 
 #ifdef __cplusplus

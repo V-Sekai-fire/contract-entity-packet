@@ -77,9 +77,15 @@ static inline void xr_prop_payload_write(const xr_prop_payload_t *p, uint8_t *pa
 	xr__pu64(packet + XR_PROP_OFF_TICK, p->tick);
 }
 
-@READ_DOC@
+/* 1 and the payload in `p` when the `count` bytes at `packet` are a prop; 0 and `p` untouched when
+ * not: not exactly XR_PACKET_SIZE bytes, or a class byte other than XR_PACKET_CLASS_PROP. The
+ * reserved bytes are not read. */
 static inline int xr_prop_payload_read(const uint8_t *packet, size_t count, xr_prop_payload_t *p) {
-@READ_BODY@
+	if (count != XR_PACKET_SIZE || (xr__gu32(packet + XR_PACKET_OFF_CLASS_OWNER) >> 24) != (uint32_t)XR_PACKET_CLASS_PROP)
+		return 0;
+	for (int axis = 0; axis < 3; axis++) p->ang_vel[axis] = xr__gi16(packet + XR_PROP_OFF_ANG_VEL + 2 * axis);
+	p->tick = xr__gu64(packet + XR_PROP_OFF_TICK);
+	return 1;
 }
 
 #ifdef __cplusplus
@@ -89,17 +95,7 @@ static inline int xr_prop_payload_read(const uint8_t *packet, size_t count, xr_p
 #endif
 "#
 
-/-- Nothing reads a prop's payload yet. -/
-def propPayloadCReadDoc : String :=
-  "/* 0: nothing reads a prop's payload yet. */"
-def propPayloadCReadBody : String := r#"	(void)packet;
-	(void)count;
-	(void)p;
-	return 0;"#
-
-def propPayloadC : String :=
-  fillPropConstants ((propPayloadCTemplate.replace "@READ_DOC@" propPayloadCReadDoc).replace "@READ_BODY@"
-    propPayloadCReadBody)
+def propPayloadC : String := fillPropConstants propPayloadCTemplate
 
 def propPayloadJsTemplate : String := r#"// entity_prop_payload.mjs -- a prop's payload, bytes 62-97 of the 100-byte entity packet.
 //
@@ -146,19 +142,20 @@ export function writePropPayload(bytes, payload) {
 	return bytes;
 }
 
-@READ_DOC@
+/** The payload of the prop in a Uint8Array, or null when it is not one: not exactly PACKET_SIZE
+ *  bytes, or a class byte other than CLASS_PROP. The reserved bytes are not read. */
 export function readPropPayload(bytes) {
-@READ_BODY@
+	if (bytes.byteLength !== PACKET_SIZE) return null;
+	const view = viewOf(bytes);
+	if (view.getUint32(OFF_CLASS_OWNER, true) >>> 24 !== CLASS_PROP) return null;
+	return {
+		angVel: [0, 1, 2].map((axis) => view.getInt16(PROP_OFF.ANG_VEL + 2 * axis, true)),
+		tick: view.getBigUint64(PROP_OFF.TICK, true),
+	};
 }
 "#
 
-/-- Nothing reads a prop's payload yet. -/
-def propPayloadJsReadDoc : String := "/** null: nothing reads a prop's payload yet. */"
-def propPayloadJsReadBody : String := r#"	return null;"#
-
-def propPayloadJs : String :=
-  fillPropConstants ((propPayloadJsTemplate.replace "@READ_DOC@" propPayloadJsReadDoc).replace "@READ_BODY@"
-    propPayloadJsReadBody)
+def propPayloadJs : String := fillPropConstants propPayloadJsTemplate
 
 def PROP_PAYLOAD_GOLDEN_ROWS : Nat := 64
 

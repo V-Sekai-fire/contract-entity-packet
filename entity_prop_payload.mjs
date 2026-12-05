@@ -43,7 +43,14 @@ export function writePropPayload(bytes, payload) {
 	return bytes;
 }
 
-/** null: nothing reads a prop's payload yet. */
+/** The payload of the prop in a Uint8Array, or null when it is not one: not exactly PACKET_SIZE
+ *  bytes, or a class byte other than CLASS_PROP. The reserved bytes are not read. */
 export function readPropPayload(bytes) {
-	return null;
+	if (bytes.byteLength !== PACKET_SIZE) return null;
+	const view = viewOf(bytes);
+	if (view.getUint32(OFF_CLASS_OWNER, true) >>> 24 !== CLASS_PROP) return null;
+	return {
+		angVel: [0, 1, 2].map((axis) => view.getInt16(PROP_OFF.ANG_VEL + 2 * axis, true)),
+		tick: view.getBigUint64(PROP_OFF.TICK, true),
+	};
 }
