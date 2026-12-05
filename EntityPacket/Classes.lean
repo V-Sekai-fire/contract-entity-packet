@@ -19,7 +19,9 @@ inductive Class where
   | trackedPart
   /-- A simulated persona that is not a player. -/
   | persona
-  /-- A thing that moves and has a mesh: `payload` holds the mesh's digest and scale. -/
+  /-- A thing that moves and has a mesh. `payload` holds what changes every tick, its angular
+      velocity and the tick of its pose (`PropPayload.lean`); the mesh and its scale do not, so
+      they are not in the payload. -/
   | prop
   /-- A camera. -/
   | camera

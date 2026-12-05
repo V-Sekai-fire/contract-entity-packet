@@ -20,6 +20,9 @@ diff predict_rot_golden.csv build/predict_rot_golden.csv
 diff entity_heartbeat.h build/entity_heartbeat.h
 diff entity_heartbeat.mjs build/entity_heartbeat.mjs
 diff heartbeat_golden.csv build/heartbeat_golden.csv
+diff entity_prop_payload.h build/entity_prop_payload.h
+diff entity_prop_payload.mjs build/entity_prop_payload.mjs
+diff prop_payload_golden.csv build/prop_payload_golden.csv
 
 # differential: the C the emitter wrote must produce the Lean bytes
 cc -std=c11 -I build test/golden.c -o build/golden
@@ -35,6 +38,14 @@ lake exe heartbeat_check plant             # must fail: a decoder that trusts su
 cc -std=c11 -I build test/heartbeat_golden.c -o build/heartbeat_golden
 ./build/heartbeat_golden build/heartbeat_golden.csv
 node test/heartbeat_golden.mjs build/entity_heartbeat.mjs build/heartbeat_golden.csv
+
+# a prop's payload: properties, then the C and JavaScript against the Lean bytes
+lake exe prop_payload_check                # prop_payload_check: PASS
+lake exe prop_payload_check plant          # must fail: a reader that skips the class byte
+lake exe prop_payload_check plant-reserved # must fail: a reader that refuses a set reserved byte
+cc -std=c11 -I build test/prop_payload_golden.c -o build/prop_payload_golden
+./build/prop_payload_golden build/prop_payload_golden.csv
+node test/prop_payload_golden.mjs build/entity_prop_payload.mjs build/prop_payload_golden.csv
 
 # the prediction kernels: properties, then the C and JavaScript against the Lean numbers
 lake exe predict_check                     # predict_check: PASS
