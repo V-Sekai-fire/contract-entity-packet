@@ -41,6 +41,10 @@ def main : IO Unit := do
   IO.FS.writeFile "build/predict_golden.csv" predictGolden
   IO.println "wrote build/predict_golden.csv (512 vectors)"
   IO.FS.writeFile "build/entity_predict_rot.mjs" predictRotJs
-  IO.println "wrote build/entity_predict_rot.mjs (spherical makima rotation kernel, BigInt)"
+  IO.println "wrote build/entity_predict_rot.mjs (spherical makima rotation kernel, Number CORDIC)"
+  IO.FS.writeFile "build/entity_predict_rot_bigint.mjs" predictRotJsBigInt
+  IO.println "wrote build/entity_predict_rot_bigint.mjs (the same kernel all in BigInt, its reference)"
   IO.FS.writeFile "build/predict_rot_golden.csv" predictRotGolden
   IO.println "wrote build/predict_rot_golden.csv (512 vectors)"
+  IO.FS.writeFile "build/predict_rot_sweep.csv" predictRotSweep
+  IO.println s!"wrote build/predict_rot_sweep.csv ({PREDICT_ROT_SWEEP_ROWS} vectors, not committed)"
