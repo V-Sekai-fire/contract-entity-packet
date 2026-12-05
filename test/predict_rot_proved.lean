@@ -22,6 +22,7 @@ elab "#assert_kernel_checked " declaration:ident : command => do
   logInfo m!"{name}: proved from {axioms.toList}"
 
 #assert_kernel_checked EntityPacket.cordicVectoring_within
+#assert_kernel_checked EntityPacket.cordicAtan2_vectoring_within
 #assert_kernel_checked EntityPacket.cordicCosSinFold_within
 #assert_kernel_checked EntityPacket.cordicRotation_within
 #assert_kernel_checked EntityPacket.predictRot_atan2_within_guard

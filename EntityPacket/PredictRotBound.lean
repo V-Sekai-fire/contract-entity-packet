@@ -608,6 +608,17 @@ instance (y x : Int) : Decidable (cordicAtan2WithinGuard y x) := by
 def guardedAtan2 (fallback : Int → Int → Int) (y x : Int) : Int :=
   if cordicAtan2WithinGuard y x then cordicAtan2 y x else fallback y x
 
+/-- An entry the guard lets through starts a vectoring loop that stays within 2^53: the entry's
+    angle is 0 or a quarter turn. -/
+theorem cordicAtan2_vectoring_within (y x : Int)
+    (entryX : (cordicAtan2Entry y x).x.natAbs ≤ CORDIC_NUMBER_ENTRY_LIMIT)
+    (entryY : (cordicAtan2Entry y x).y.natAbs ≤ CORDIC_NUMBER_ENTRY_LIMIT) (k : Nat) (beforeEnd : k ≤ CORDIC_STEPS) :
+    (cordicStateBefore (fun state => state.y < 0) k (cordicAtan2Entry y x)).within NUMBER_EXACT_LIMIT := by
+  apply cordicVectoring_within _ entryX entryY _ k beforeEnd
+  unfold cordicAtan2Entry
+  dsimp only
+  split <;> simp
+
 /-- The entry scales a coordinate up to `CORDIC_INPUT_BITS` bits at most, or leaves it alone. -/
 theorem scaled_within (value : Nat) (largest : Int) (atMost : value ≤ largest.natAbs)
     (within : largest.natAbs ≤ CORDIC_NUMBER_ENTRY_LIMIT) :
@@ -791,7 +802,9 @@ end Agreement
 
 /-- No `cordicAtan2` call of the predictor goes past the guard, whatever the codes, spacings, lag
     and output rounding. So whatever happens past the guard, a refusal or any other arctangent, no
-    prediction changes. -/
+    prediction changes. The site lemmas above bound the arguments of every call, also the one
+    `nearestLogHalfWith` makes before it knows whether it needs the angle, which JavaScript
+    evaluates. -/
 theorem predictRot_atan2_within_guard (fallback : Int → Int → Int) (round : Int → Int → Int)
     (s3 s2 s1 s0 : Codes) (d3 d2 d1 lag : Int) :
     predictRotCodesWith round (guardedAtan2 fallback) s3 s2 s1 s0 d3 d2 d1 lag =

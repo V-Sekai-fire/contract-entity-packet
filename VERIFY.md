@@ -38,7 +38,7 @@ node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_
 node test/predict_rot_golden.mjs build/entity_predict_rot_bigint.mjs build/predict_rot_golden.csv
 
 # the Number CORDIC of entity_predict_rot.mjs: the bound, then C, Number and BigInt on 20000 rows
-lake env lean test/predict_rot_proved.lean  # four theorems, none on sorry or native_decide
+lake env lean test/predict_rot_proved.lean  # five theorems, none on sorry or native_decide
 ./build/predict_rot_golden build/predict_rot_sweep.csv
 node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_sweep.csv
 node test/predict_rot_golden.mjs build/entity_predict_rot_bigint.mjs build/predict_rot_sweep.csv
@@ -84,8 +84,8 @@ loops only add, subtract and divide by 2^i before `Math.trunc`. While every valu
 reference and the C kernel compute. `EntityPacket/PredictRotBound.lean` proves that every value
 stays within 2^53 for every input of the predictor:
 
-- `cordicVectoring_within`: from an entry within `CORDIC_NUMBER_ENTRY_LIMIT` (2^50), every state of
-  the vectoring loop.
+- `cordicVectoring_within`, and `cordicAtan2_vectoring_within` for the entry `cordicAtan2` makes:
+  from an entry within `CORDIC_NUMBER_ENTRY_LIMIT` (2^50), every state of the vectoring loop.
 - `cordicRotation_within` and `cordicCosSinFold_within`: every state of the rotation loop, for any
   angle, because the fold to a quarter turn is BigInt.
 - `predictRot_atan2_within_guard`: every `atan2` of the predictor starts within the limit, for any
