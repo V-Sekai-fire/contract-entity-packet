@@ -12,6 +12,10 @@ diff packet_golden.csv build/packet_golden.csv
 diff packet_golden_full.csv build/packet_golden_full.csv
 diff xr_grid_entity_packet.h build/xr_grid_entity_packet.h
 diff xr_grid_entity_packet.py build/xr_grid_entity_packet.py
+diff entity_predict.h build/entity_predict.h
+diff entity_predict_rot.mjs build/entity_predict_rot.mjs
+diff predict_golden.csv build/predict_golden.csv
+diff predict_rot_golden.csv build/predict_rot_golden.csv
 
 # differential: the C the emitter wrote must produce the Lean bytes
 cc -std=c11 -I build test/golden.c -o build/golden
@@ -20,6 +24,16 @@ cc -std=c11 -I build test/golden.c -o build/golden
 # every field of every golden row: decode the hex, compare, encode back
 lake exe golden_check                      # golden_check: PASS
 lake exe golden_check plant                # must fail: one bit flipped in row 0
+
+# the prediction kernels: properties, then the C and JavaScript against the Lean numbers
+lake exe predict_check                     # predict_check: PASS
+lake exe rot_predict_check                 # rot_predict_check: PASS
+lake exe rot_predict_check plant           # must fail: the output codes floor
+cc -std=c11 -I build test/predict_golden.c -o build/predict_golden
+./build/predict_golden build/predict_golden.csv
+cc -std=c11 -I build test/predict_rot_golden.c -o build/predict_rot_golden
+./build/predict_rot_golden build/predict_rot_golden.csv
+node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_golden.csv
 
 # differential: the engine's C++ XRGridEntityPacket.decode must match
 godot --headless --script packet_diff.gd   # PACKET DIFFERENTIAL PASS

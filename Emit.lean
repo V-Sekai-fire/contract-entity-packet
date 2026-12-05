@@ -37,6 +37,10 @@ def main : IO Unit := do
   IO.FS.writeFile "build/xr_grid_entity_packet.py" pyModule
   IO.println s!"wrote build/xr_grid_entity_packet.py ({SIZE} bytes, payload at {PAYLOAD_OFFSET})"
   IO.FS.writeFile "build/entity_predict.h" predictHeader
-  IO.println "wrote build/entity_predict.h (makima displacement kernel, 128 bit products)"
+  IO.println "wrote build/entity_predict.h (makima displacement and rotation kernels, 128 bit products)"
   IO.FS.writeFile "build/predict_golden.csv" predictGolden
   IO.println "wrote build/predict_golden.csv (512 vectors)"
+  IO.FS.writeFile "build/entity_predict_rot.mjs" predictRotJs
+  IO.println "wrote build/entity_predict_rot.mjs (spherical makima rotation kernel, BigInt)"
+  IO.FS.writeFile "build/predict_rot_golden.csv" predictRotGolden
+  IO.println "wrote build/predict_rot_golden.csv (512 vectors)"
