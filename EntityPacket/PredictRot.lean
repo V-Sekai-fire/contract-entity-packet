@@ -88,16 +88,18 @@ def cordicAngle (i : Nat) : Int :=
 
 def CORDIC_ANGLES : Array Int := (List.range CORDIC_STEPS).toArray.map cordicAngle
 
-/-- The floor of the square root of `n`, and 0 for a negative `n`. Newton's method from above. -/
-def isqrt (n : Int) : Int := Id.run do
-  if n < 2 then return (if n < 0 then 0 else n)
-  let target := n.toNat
-  let mut root : Nat := 2 ^ (Nat.log2 target / 2 + 1)
-  for _ in [0:256] do
+/-- Newton's method for `√target` from above: `root` once the next step does not go down, after at
+    most `steps` steps. -/
+def isqrtDescend (target : Nat) : Nat → Nat → Nat
+  | 0, root => root
+  | steps + 1, root =>
     let next := (root + target / root) / 2
-    if next >= root then break
-    root := next
-  return root
+    if next ≥ root then root else isqrtDescend target steps next
+
+/-- The floor of the square root of `n`, and 0 for a negative `n`. Newton's method from above. -/
+def isqrt (n : Int) : Int :=
+  if n < 2 then (if n < 0 then 0 else n) else
+    isqrtDescend n.toNat 256 (2 ^ (Nat.log2 n.toNat / 2 + 1))
 
 /-- `1 / K` in Q40, rounded, where `K` is the gain of `CORDIC_STEPS` rotations:
     the product of `sqrt(1 + 4^-i)`. -/
@@ -106,57 +108,69 @@ def CORDIC_GAIN_INVERSE : Int :=
   let denominator := (List.range CORDIC_STEPS).foldl (fun product i => product * (4 ^ i : Int)) 1
   rdiv (isqrt (Int.tdiv (denominator * 2 ^ (2 * 40 + 64)) numerator)) (2 ^ 32)
 
-/-! ## CORDIC -/
+/-! ## CORDIC
+
+Both modes are the same loop: `CORDIC_STEPS` turns by `atan(2^-i)`, each of which also scales the
+vector by `sqrt(1 + 4^-i)`. Vectoring turns the vector onto the x axis and sums the angles it turned
+through; rotation turns `(1/K, 0)` through a given angle until none is left. `PredictRotBound.lean`
+proves how large every value of the loop gets. -/
+
+/-- A CORDIC loop between turns: the vector, and the angle turned through so far (vectoring) or the
+    angle still to turn (rotation). -/
+structure CordicState where
+  x : Int
+  y : Int
+  angle : Int
+  deriving Repr, BEq
+
+/-- Turn `i`: the vector turns by `atan(2^-i)`, counterclockwise or clockwise, and the angle moves
+    against the turn. Each shifted component truncates toward zero. -/
+def CordicState.turn (state : CordicState) (i : Nat) (counterclockwise : Bool) : CordicState :=
+  let stepX := Int.tdiv state.x (2 ^ i)
+  let stepY := Int.tdiv state.y (2 ^ i)
+  if counterclockwise then ⟨state.x - stepY, state.y + stepX, state.angle - CORDIC_ANGLES[i]!⟩
+  else ⟨state.x + stepY, state.y - stepX, state.angle + CORDIC_ANGLES[i]!⟩
+
+/-- Vectoring: each turn is toward the x axis. -/
+def cordicVectoring (state : CordicState) : CordicState :=
+  (List.range CORDIC_STEPS).foldl (fun state i => state.turn i (state.y < 0)) state
+
+/-- Rotation: each turn uses up the angle that is left. -/
+def cordicRotation (state : CordicState) : CordicState :=
+  (List.range CORDIC_STEPS).foldl (fun state i => state.turn i (state.angle ≥ 0)) state
 
 def bitLength (x : Int) : Nat := if x == 0 then 0 else Nat.log2 x.natAbs + 1
 
+/-- Where `cordicAtan2` starts its loop: `(x, |y|)` scaled up to `CORDIC_INPUT_BITS`, turned a
+    quarter turn clockwise when `x < 0`. -/
+def cordicAtan2Entry (y x : Int) : CordicState :=
+  let scale : Int := 2 ^ (CORDIC_INPUT_BITS - bitLength (max x.natAbs y.natAbs))
+  let vectorX := x * scale
+  let vectorY := (if y < 0 then -y else y) * scale
+  if vectorX < 0 then ⟨vectorY, -vectorX, ROT_QUARTER_TURN⟩ else ⟨vectorX, vectorY, 0⟩
+
 /-- The angle of the vector `(x, y)` in angle units, in [-ROT_HALF_TURN, ROT_HALF_TURN]. Vectoring
     mode runs on `|y|` and the sign is put back, so the result is odd in `y`. -/
-def cordicAtan2 (y x : Int) : Int := Id.run do
-  if x == 0 && y == 0 then return 0
-  let scale : Int := 2 ^ (CORDIC_INPUT_BITS - bitLength (max x.natAbs y.natAbs))
-  let mut vectorX := x * scale
-  let mut vectorY := (if y < 0 then -y else y) * scale
-  let mut angle : Int := 0
-  if vectorX < 0 then
-    let turned := vectorX
-    vectorX := vectorY
-    vectorY := -turned
-    angle := ROT_QUARTER_TURN
-  for i in [0:CORDIC_STEPS] do
-    let stepX := Int.tdiv vectorX (2 ^ i)
-    let stepY := Int.tdiv vectorY (2 ^ i)
-    if vectorY < 0 then
-      vectorX := vectorX - stepY
-      vectorY := vectorY + stepX
-      angle := angle - CORDIC_ANGLES[i]!
-    else
-      vectorX := vectorX + stepY
-      vectorY := vectorY - stepX
-      angle := angle + CORDIC_ANGLES[i]!
-  return if y < 0 then -angle else angle
+def cordicAtan2 (y x : Int) : Int :=
+  if x == 0 && y == 0 then 0 else
+    let angle := (cordicVectoring (cordicAtan2Entry y x)).angle
+    if y < 0 then -angle else angle
 
-/-- `(cos, sin)` of an angle in angle units, in Q40. Rotation mode runs on the angle folded into
-    a quarter turn, so the sine is odd and the cosine even. -/
-def cordicCosSin (angle : Int) : Int × Int := Id.run do
+/-- An angle folded into [0, ROT_QUARTER_TURN], and whether the cosine and the sine of the folded
+    angle change sign to become those of the angle. -/
+def cordicCosSinFold (angle : Int) : Int × Bool × Bool :=
   let reduced := angle % ROT_TURN
   let signed := if reduced > ROT_HALF_TURN then reduced - ROT_TURN else reduced
   let magnitude := if signed < 0 then -signed else signed
-  let mut vectorX := CORDIC_GAIN_INVERSE
-  let mut vectorY : Int := 0
-  let mut residual := if magnitude > ROT_QUARTER_TURN then ROT_HALF_TURN - magnitude else magnitude
-  for i in [0:CORDIC_STEPS] do
-    let stepX := Int.tdiv vectorX (2 ^ i)
-    let stepY := Int.tdiv vectorY (2 ^ i)
-    if residual >= 0 then
-      vectorX := vectorX - stepY
-      vectorY := vectorY + stepX
-      residual := residual - CORDIC_ANGLES[i]!
-    else
-      vectorX := vectorX + stepY
-      vectorY := vectorY - stepX
-      residual := residual + CORDIC_ANGLES[i]!
-  return (if magnitude > ROT_QUARTER_TURN then -vectorX else vectorX, if signed < 0 then -vectorY else vectorY)
+  if magnitude > ROT_QUARTER_TURN then (ROT_HALF_TURN - magnitude, true, signed < 0)
+  else (magnitude, false, signed < 0)
+
+/-- `(cos, sin)` of an angle in angle units, in Q40. Rotation mode runs on the angle folded into
+    a quarter turn, so the sine is odd and the cosine even. -/
+def cordicCosSin (angle : Int) : Int × Int :=
+  let (residual, cosineFlips, sineFlips) := cordicCosSinFold angle
+  let turned := cordicRotation ⟨CORDIC_GAIN_INVERSE, 0, residual⟩
+  (if cosineFlips then -turned.x else turned.x, if sineFlips then -turned.y else turned.y)
 
 /-! ## Quaternions and logs in fixed point -/
 
@@ -206,8 +220,7 @@ def quatOfCodes (swingX swingZ twist : Int) : FixedQuat :=
       let length := isqrt (lengthSquared * ROT_ONE * ROT_ONE)
       let (swingCos, swingSin) := cordicCosSin (rdiv (length * ROT_QUARTER_TURN) (SWING_CODE_MAX * ROT_ONE))
       (Int.tdiv (swingSin * swingX * ROT_ONE) length, Int.tdiv (swingSin * swingZ * ROT_ONE) length, swingCos)
-  ⟨Int.tdiv (x * twistCos - z * twistSin) ROT_ONE, Int.tdiv (w * twistSin) ROT_ONE,
-   Int.tdiv (z * twistCos + x * twistSin) ROT_ONE, Int.tdiv (w * twistCos) ROT_ONE⟩
+  FixedQuat.mul ⟨x, 0, z, w⟩ ⟨0, twistSin, 0, twistCos⟩
 
 def wrapTwistCode (code : Int) : Int := (code + 32768) % 65536 - 32768
 
@@ -217,12 +230,12 @@ def clampSwingCode (code : Int) : Int :=
 /-- The three `rot` codes of a rotation, decomposed as `encodeRot` does: the twist from the Y and
     W components, then the swing that is left, with `w > 0`. At a swing of exactly a half turn
     the twist is 0 and the swing axis is taken with `x > 0`, then `z > 0`. -/
-def codesOfQuatWith (round : Int → Int → Int) (q : FixedQuat) : Int × Int × Int :=
-  let twist := wrapTwistCode (round (cordicAtan2 q.y q.w) TWIST_HALF_ANGLE_PER_CODE)
+def codesOfQuatWith (round : Int → Int → Int) (atan2 : Int → Int → Int) (q : FixedQuat) : Int × Int × Int :=
+  let twist := wrapTwistCode (round (atan2 q.y q.w) TWIST_HALF_ANGLE_PER_CODE)
   let swingW := isqrt (q.y * q.y + q.w * q.w)
   let swingXZ := isqrt (q.x * q.x + q.z * q.z)
   if swingXZ == 0 then (0, 0, twist) else
-    let halfSwing := cordicAtan2 swingXZ swingW
+    let halfSwing := atan2 swingXZ swingW
     -- the swing quaternion's X and Z: q's (x, z) turned back by the twist
     let (axisX, axisZ) :=
       if swingW == 0 then
@@ -232,20 +245,22 @@ def codesOfQuatWith (round : Int → Int → Int) (q : FixedQuat) : Int × Int �
     let code (axis : Int) := clampSwingCode (round (halfSwing * SWING_CODE_MAX * axis) (ROT_QUARTER_TURN * swingXZ))
     (code axisX, code axisZ, twist)
 
-def codesOfQuat : FixedQuat → Int × Int × Int := codesOfQuatWith rdiv
+def codesOfQuat : FixedQuat → Int × Int × Int := codesOfQuatWith rdiv cordicAtan2
 
 /-- The half-angle log of a unit quaternion: `axis * atan2(|v|, w)`. -/
-def logHalf (q : FixedQuat) : LogVector :=
+def logHalfWith (atan2 : Int → Int → Int) (q : FixedQuat) : LogVector :=
   let length := q.vectorLength
   if length == 0 then ⟨0, 0, 0⟩ else
-    let half := cordicAtan2 length q.w
+    let half := atan2 length q.w
     ⟨Int.tdiv (q.x * half) length, Int.tdiv (q.y * half) length, Int.tdiv (q.z * half) length⟩
+
+def logHalf : FixedQuat → LogVector := logHalfWith cordicAtan2
 
 /-- Godot's `get_nearest_log`, in half angles: the log of `q` shifted by whole turns to the one
     nearest `neighbor`. A quaternion with no axis takes the neighbor's. -/
-def nearestLogHalf (q : FixedQuat) (neighbor : LogVector) : LogVector :=
+def nearestLogHalfWith (atan2 : Int → Int → Int) (q : FixedQuat) (neighbor : LogVector) : LogVector :=
   let length := q.vectorLength
-  let half := cordicAtan2 length q.w
+  let half := atan2 length q.w
   let (axis, axisLength) : LogVector × Int :=
     if length == 0 then (neighbor, neighbor.length) else (⟨q.x, q.y, q.z⟩, length)
   if axisLength == 0 then ⟨0, 0, 0⟩ else
@@ -253,6 +268,8 @@ def nearestLogHalf (q : FixedQuat) (neighbor : LogVector) : LogVector :=
     let magnitude := half + rdiv (projection - half) ROT_TURN * ROT_TURN
     ⟨Int.tdiv (axis.x * magnitude) axisLength, Int.tdiv (axis.y * magnitude) axisLength,
      Int.tdiv (axis.z * magnitude) axisLength⟩
+
+def nearestLogHalf : FixedQuat → LogVector → LogVector := nearestLogHalfWith cordicAtan2
 
 def clampLog (value : Int) : Int :=
   if value > ROT_LOG_LIMIT then ROT_LOG_LIMIT else if value < -ROT_LOG_LIMIT then -ROT_LOG_LIMIT else value
@@ -295,8 +312,11 @@ def quatOfCodeTriple (codes : Codes) : FixedQuat := quatOfCodes codes.1 codes.2.
 
 /-- The predicted `rot` codes `lag` ticks after s0. `s0` is the newest sample and `s3` the
     oldest; `d1 = t0 - t1`, `d2 = t1 - t2`, `d3 = t2 - t3`. Spacings and the lag are clamped to
-    [0, 64]. With no lag, or with s0 alone (`d1 = 0`), the prediction is s0 unchanged. -/
-def predictRotCodesWith (round : Int → Int → Int) (s3 s2 s1 s0 : Codes) (d3 d2 d1 lag : Int) : Codes :=
+    [0, 64]. With no lag, or with s0 alone (`d1 = 0`), the prediction is s0 unchanged. `round` is
+    the output rounding and `atan2` the arctangent; both are parameters only so that a planted
+    defect and `PredictRotBound.lean` can swap them. -/
+def predictRotCodesWith (round : Int → Int → Int) (atan2 : Int → Int → Int) (s3 s2 s1 s0 : Codes)
+    (d3 d2 d1 lag : Int) : Codes :=
   let spacing := clampTicks d1
   let ahead := clampTicks lag
   if spacing == 0 || ahead == 0 then s0 else
@@ -304,26 +324,26 @@ def predictRotCodesWith (round : Int → Int → Int) (s3 s2 s1 s0 : Codes) (d3 
     let quatPre := quatFrom.alignTo (quatOfCodeTriple s2)
     let quatPrePre := quatPre.alignTo (quatOfCodeTriple s3)
     let quatTo := quatFrom.alignTo (quatOfCodeTriple s0)
-    let step := logHalf (quatFrom.conj.mul quatTo)
+    let step := logHalfWith atan2 (quatFrom.conj.mul quatTo)
     let weightTimes (c : Int) := Int.tdiv (c * (spacing + ahead)) spacing
     let blend := quatFrom.mul (expHalf ⟨weightTimes step.x, weightTimes step.y, weightTimes step.z⟩)
     let inverse := blend.conj
-    let logFrom := logHalf (inverse.mul quatFrom)
-    let logTo := logHalf (inverse.mul quatTo)
-    let logPre := logHalf (inverse.mul quatPre)
-    let logPrePre := nearestLogHalf (inverse.mul quatPrePre) logPre
+    let logFrom := logHalfWith atan2 (inverse.mul quatFrom)
+    let logTo := logHalfWith atan2 (inverse.mul quatTo)
+    let logPre := logHalfWith atan2 (inverse.mul quatPre)
+    let logPrePre := nearestLogHalfWith atan2 (inverse.mul quatPrePre) logPre
     let axis := makimaAxis spacing (clampTicks d2) (clampTicks d3) ahead
     let value : LogVector :=
       ⟨axis logPrePre.x logPre.x logFrom.x logTo.x, axis logPrePre.y logPre.y logFrom.y logTo.y,
        axis logPrePre.z logPre.z logFrom.z logTo.z⟩
-    codesOfQuatWith round (blend.mul (expHalf value))
+    codesOfQuatWith round atan2 (blend.mul (expHalf value))
 
 def predictRotCodes : Codes → Codes → Codes → Codes → Int → Int → Int → Int → Codes :=
-  predictRotCodesWith rdiv
+  predictRotCodesWith rdiv cordicAtan2
 
 /-- Planted defect: the output codes floor instead of rounding. The mirror check must fail on it. -/
 def predictRotCodesFloor : Codes → Codes → Codes → Codes → Int → Int → Int → Int → Codes :=
-  predictRotCodesWith (fun n d => Int.fdiv n d)
+  predictRotCodesWith (fun n d => Int.fdiv n d) cordicAtan2
 
 /-! ## Golden vectors -/
 
@@ -390,6 +410,36 @@ def rotPredictCases (count : Nat) : Array RotPredictCase := Id.run do
       | 3 => out := out.push ⟨(100, -200, 300), (110, -210, 320), (120, -220, 340), (130, -230, 360), 1, 1, 1, 0⟩
       | 4 => out := out.push ⟨(100, -200, 300), (110, -210, 320), (120, -220, 340), (130, -230, 360), 200, -5, 70, 999⟩
       | _ => out := out.push ⟨(-32767, 0, -32768), (-32767, 5, -32768), (-32760, 10, 32767), (-32750, 15, 32766), 2, 2, 2, lag⟩
+  return out
+
+/-- The domain sweep: inputs drawn from everything the wire can carry, for the C and JavaScript
+    kernels to agree on beyond the golden rows. Half the rows are any int16 codes at all, with
+    spacings and lags from just under 0 to just over the clamp; the lags stay at most 18 on half
+    of those. The other half are smooth histories at uneven spacings and lags up to 16. -/
+def rotPredictSweepCases (count : Nat) : Array RotPredictCase := Id.run do
+  let mut state : UInt64 := 0x9E3779B97F4A7C15
+  let mut out : Array RotPredictCase := #[]
+  for index in [0:count] do
+    let mut draws : Array Int := #[]
+    for _ in [0:16] do
+      state := state * 6364136223846793005 + 1442695040888963407
+      draws := draws.push (Int.ofNat ((state >>> 32) % 65536).toNat - 32768)
+    let ticks (draw : Int) (low high : Int) : Int := low + draw % (high - low + 1)
+    match index % 4 with
+    | 0 | 1 =>
+      let codes (offset : Nat) : Codes := (draws[offset]!, draws[offset + 1]!, draws[offset + 2]!)
+      let lag := if index % 4 == 0 then ticks draws[15]! (-2) 18 else ticks draws[15]! (-2) 66
+      out := out.push ⟨codes 0, codes 3, codes 6, codes 9, ticks draws[12]! (-2) 66, ticks draws[13]! (-2) 66,
+        ticks draws[14]! (-2) 66, lag⟩
+    | _ =>
+      let (d3, d2, d1) := (ticks draws[9]! 1 16, ticks draws[10]! 1 16, ticks draws[11]! 1 16)
+      let smoothAt (base rate change t : Int) : Int := base + rate * t + Int.tdiv (change * t * t) 2
+      let sample (t : Int) : Codes :=
+        (clampSwingCode (smoothAt draws[0]! (Int.tdiv draws[3]! 32) (Int.tdiv draws[6]! 2048) t),
+         clampSwingCode (smoothAt draws[1]! (Int.tdiv draws[4]! 32) (Int.tdiv draws[7]! 2048) t),
+         wrapTwistCode (smoothAt draws[2]! (Int.tdiv draws[5]! 8) (Int.tdiv draws[8]! 512) t))
+      out := out.push ⟨sample 0, sample d3, sample (d3 + d2), sample (d3 + d2 + d1), d3, d2, d1,
+        ticks draws[15]! 1 16⟩
   return out
 
 end EntityPacket

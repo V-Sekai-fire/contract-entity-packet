@@ -104,9 +104,10 @@ jobs:
         run: |
           diff -u predict_rot_golden.csv build/predict_rot_golden.csv
           diff -u entity_predict_rot.mjs build/entity_predict_rot.mjs
+      # The C kernel has no floating point; the flags only keep it that way if someone adds one.
       - name: The C rotation kernel agrees with the Lean codes
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -I build test/predict_rot_golden.c -o build/predict_rot_golden
+          cc -std=c11 -Wall -Wextra -Werror -ffp-contract=off -msse2 -mfpmath=sse -I build test/predict_rot_golden.c -o build/predict_rot_golden
           ./build/predict_rot_golden build/predict_rot_golden.csv
       - name: The JavaScript rotation kernel agrees with the Lean codes
         run: node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_golden.csv
@@ -116,3 +117,24 @@ jobs:
           python3 -c "s=open('build/entity_predict.h').read(); o='return xr_rdiv(numerator, denominator);'; assert o in s; open('build/plant-rot/entity_predict.h','w').write(s.replace(o,'return numerator / denominator;'))"
           cc -std=c11 -I build/plant-rot test/predict_rot_golden.c -o build/predict_rot_golden_plant
           ! ./build/predict_rot_golden_plant build/predict_rot_golden.csv
+
+      # The JavaScript kernel runs its CORDIC on Numbers. That is exact only while every value stays
+      # within 2^53, which PredictRotBound.lean proves for every input; past its entry limit the
+      # kernel refuses. The BigInt kernel stays emitted as the reference it must equal.
+      - name: The CORDIC bounds the Number kernel rests on are proved
+        run: lake env lean test/predict_rot_proved.lean
+      - name: The C kernel has no floating point
+        run: "! grep -nwE 'float|double' build/entity_predict.h"
+      - name: The committed BigInt reference kernel is still the emitted one
+        run: diff -u entity_predict_rot_bigint.mjs build/entity_predict_rot_bigint.mjs
+      - name: The BigInt reference kernel agrees with the Lean codes
+        run: node test/predict_rot_golden.mjs build/entity_predict_rot_bigint.mjs build/predict_rot_golden.csv
+      - name: The C, Number and BigInt kernels agree with the Lean codes on the domain sweep
+        run: |
+          ./build/predict_rot_golden build/predict_rot_sweep.csv
+          node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_sweep.csv
+          node test/predict_rot_golden.mjs build/entity_predict_rot_bigint.mjs build/predict_rot_sweep.csv
+      - name: Past its entry limit the Number kernel refuses, where it would otherwise round
+        run: node test/predict_rot_guard.mjs build/entity_predict_rot.mjs build/entity_predict_rot_bigint.mjs
+      - name: How long a prediction takes, Number and BigInt (not a gate)
+        run: node test/predict_rot_bench.mjs build/predict_rot_golden.csv build/entity_predict_rot.mjs build/entity_predict_rot_bigint.mjs

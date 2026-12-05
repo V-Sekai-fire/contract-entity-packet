@@ -44,3 +44,5 @@ def main : IO Unit := do
   IO.println "wrote build/entity_predict_rot.mjs (spherical makima rotation kernel, BigInt)"
   IO.FS.writeFile "build/predict_rot_golden.csv" predictRotGolden
   IO.println "wrote build/predict_rot_golden.csv (512 vectors)"
+  IO.FS.writeFile "build/predict_rot_sweep.csv" predictRotSweep
+  IO.println s!"wrote build/predict_rot_sweep.csv ({PREDICT_ROT_SWEEP_ROWS} vectors, not committed)"

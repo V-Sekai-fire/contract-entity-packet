@@ -550,12 +550,20 @@ export function predictRotCodes(s3, s2, s1, s0, d3, d2, d1, lag) {
 
 def predictRotJs : String := fillRotConstants predictRotJsTemplate "n"
 
-def predictRotGolden : String := Id.run do
+/-- Rows of four samples, three spacings, a lag and the codes the spec predicts from them. -/
+def predictRotRows (cases : Array RotPredictCase) : String := Id.run do
   let mut out := "s3x,s3z,s3t,s2x,s2z,s2t,s1x,s1z,s1t,s0x,s0z,s0t,d3,d2,d1,lag,px,pz,pt\n"
-  for c in rotPredictCases 512 do
+  for c in cases do
     let p := predictRotCodes c.s3 c.s2 c.s1 c.s0 c.d3 c.d2 c.d1 c.lag
     out := out ++ s!"{c.s3.1},{c.s3.2.1},{c.s3.2.2},{c.s2.1},{c.s2.2.1},{c.s2.2.2},{c.s1.1},{c.s1.2.1},{c.s1.2.2},"
       ++ s!"{c.s0.1},{c.s0.2.1},{c.s0.2.2},{c.d3},{c.d2},{c.d1},{c.lag},{p.1},{p.2.1},{p.2.2}\n"
   return out
+
+def predictRotGolden : String := predictRotRows (rotPredictCases 512)
+
+/-- Not committed: CI emits it to hold the kernels to the spec past the golden rows. -/
+def PREDICT_ROT_SWEEP_ROWS : Nat := 20000
+
+def predictRotSweep : String := predictRotRows (rotPredictSweepCases PREDICT_ROT_SWEEP_ROWS)
 
 end EntityPacket
