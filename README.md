@@ -28,7 +28,9 @@ The numbers are the contract: never reuse or renumber one, only append. The proo
 
 ## Heartbeat
 
-Command type 1 is the island heartbeat. A node that steps an island sends it to every session, several times a second. Its data fills run A: `zone` (u32 at 4), `owner` (u64 at 8, the node that holds the island's lease), `epoch` (u64 at 16, the lease's fence token), `tick` (u64 at 24, the island tick of the newest frames sent) and `durable_tick` (u64 at 32, the last tick committed). `class_owner` is 0x80000000, `sub_index` is 0x00240001, and every other byte is zero, `gid` included. A receiver reads the class byte, byte 51, before `sub_index`, because `sub_index` means something else in every other class. `EntityPacket/Heartbeat.lean` specifies it, and `entity_heartbeat.h`, `entity_heartbeat.mjs` and `heartbeat_golden.csv` are emitted from it.
+Command type 1 is the island heartbeat. A node that steps an island sends it to every session, several times a second. Its data fills run A: `zone` (u32 at 4), `owner` (u64 at 8, the node that holds the island's lease), `epoch` (u64 at 16, the lease's fence token), `tick` (u64 at 24, the island tick it is sent for) and `durable_tick` (u64 at 32, the last tick committed). `class_owner` is 0x80000000, `sub_index` is 0x00240001, and every other byte is zero, `gid` included. A receiver reads the class byte, byte 51, before `sub_index`, because `sub_index` means something else in every other class. `EntityPacket/Heartbeat.lean` specifies it, and `entity_heartbeat.h`, `entity_heartbeat.mjs` and `heartbeat_golden.csv` are emitted from it.
+
+A node sends an island's heartbeat for tick T before that tick's frames; `tick` is T. It sends one on the first tick it steps the island, so a receiver hears an epoch before the frames stamped under it. The network can still lose or reorder a heartbeat, so no receiver rule depends on this order.
 
 ## Prop payload
 
