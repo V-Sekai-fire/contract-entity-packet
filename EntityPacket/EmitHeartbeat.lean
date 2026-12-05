@@ -92,7 +92,16 @@ static inline void xr_island_heartbeat_encode(const xr_island_heartbeat_t *h, ui
 
 /* 1 and the heartbeat in `h` when the `count` bytes at `in` are one; 0 and `h` untouched when not. */
 static inline int xr_island_heartbeat_decode(const uint8_t *in, size_t count, xr_island_heartbeat_t *h) {
-@DECODE_BODY@
+	/* The class byte first: sub_index means something else in every other class. */
+	if (count != XR_PACKET_SIZE || (xr__gu32(in + XR_PACKET_OFF_CLASS_OWNER) >> 24) != (uint32_t)XR_PACKET_CLASS_COMMAND ||
+	    xr__gu32(in + XR_PACKET_OFF_SUB_INDEX) != XR_HEARTBEAT_SUB_INDEX)
+		return 0;
+	h->zone = xr__gu32(in + XR_HEARTBEAT_OFF_ZONE);
+	h->owner = xr__gu64(in + XR_HEARTBEAT_OFF_OWNER);
+	h->epoch = xr__gu64(in + XR_HEARTBEAT_OFF_EPOCH);
+	h->tick = xr__gu64(in + XR_HEARTBEAT_OFF_TICK);
+	h->durable_tick = xr__gu64(in + XR_HEARTBEAT_OFF_DURABLE_TICK);
+	return 1;
 }
 
 #ifdef __cplusplus
@@ -102,14 +111,7 @@ static inline int xr_island_heartbeat_decode(const uint8_t *in, size_t count, xr
 #endif
 "#
 
-/-- Nothing reads command type 1 yet. -/
-def heartbeatCDecodeBody : String := r#"	(void)in;
-	(void)count;
-	(void)h;
-	return 0;"#
-
-def heartbeatC : String :=
-  fillHeartbeatConstants (heartbeatCTemplate.replace "@DECODE_BODY@" heartbeatCDecodeBody)
+def heartbeatC : String := fillHeartbeatConstants heartbeatCTemplate
 
 def heartbeatJsTemplate : String := r#"// entity_heartbeat.mjs -- the island heartbeat, command type 1 of the 100-byte entity packet.
 //
@@ -154,17 +156,25 @@ export function encodeIslandHeartbeat(heartbeat) {
 	return bytes;
 }
 
-/** The heartbeat in a Uint8Array, or null when it is not one. */
+/** The heartbeat in a Uint8Array, or null when it is not one: not exactly PACKET_SIZE bytes, a class
+ *  byte other than CLASS_COMMAND, or another subIndex. The class byte comes first, because subIndex
+ *  means something else in every other class. */
 export function decodeIslandHeartbeat(bytes) {
-@DECODE_BODY@
+	if (bytes.byteLength !== PACKET_SIZE) return null;
+	const view = viewOf(bytes);
+	if (view.getUint32(OFF_CLASS_OWNER, true) >>> 24 !== CLASS_COMMAND) return null;
+	if (view.getUint32(OFF_SUB_INDEX, true) !== HEARTBEAT_SUB_INDEX) return null;
+	return {
+		zone: view.getUint32(HEARTBEAT_OFF.ZONE, true),
+		owner: view.getBigUint64(HEARTBEAT_OFF.OWNER, true),
+		epoch: view.getBigUint64(HEARTBEAT_OFF.EPOCH, true),
+		tick: view.getBigUint64(HEARTBEAT_OFF.TICK, true),
+		durableTick: view.getBigUint64(HEARTBEAT_OFF.DURABLE_TICK, true),
+	};
 }
 "#
 
-/-- Nothing reads command type 1 yet. -/
-def heartbeatJsDecodeBody : String := r#"	return null;"#
-
-def heartbeatJs : String :=
-  fillHeartbeatConstants (heartbeatJsTemplate.replace "@DECODE_BODY@" heartbeatJsDecodeBody)
+def heartbeatJs : String := fillHeartbeatConstants heartbeatJsTemplate
 
 def HEARTBEAT_GOLDEN_ROWS : Nat := 64
 

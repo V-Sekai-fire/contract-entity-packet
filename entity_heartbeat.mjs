@@ -41,7 +41,19 @@ export function encodeIslandHeartbeat(heartbeat) {
 	return bytes;
 }
 
-/** The heartbeat in a Uint8Array, or null when it is not one. */
+/** The heartbeat in a Uint8Array, or null when it is not one: not exactly PACKET_SIZE bytes, a class
+ *  byte other than CLASS_COMMAND, or another subIndex. The class byte comes first, because subIndex
+ *  means something else in every other class. */
 export function decodeIslandHeartbeat(bytes) {
-	return null;
+	if (bytes.byteLength !== PACKET_SIZE) return null;
+	const view = viewOf(bytes);
+	if (view.getUint32(OFF_CLASS_OWNER, true) >>> 24 !== CLASS_COMMAND) return null;
+	if (view.getUint32(OFF_SUB_INDEX, true) !== HEARTBEAT_SUB_INDEX) return null;
+	return {
+		zone: view.getUint32(HEARTBEAT_OFF.ZONE, true),
+		owner: view.getBigUint64(HEARTBEAT_OFF.OWNER, true),
+		epoch: view.getBigUint64(HEARTBEAT_OFF.EPOCH, true),
+		tick: view.getBigUint64(HEARTBEAT_OFF.TICK, true),
+		durableTick: view.getBigUint64(HEARTBEAT_OFF.DURABLE_TICK, true),
+	};
 }

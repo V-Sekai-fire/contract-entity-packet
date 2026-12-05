@@ -58,10 +58,16 @@ static inline void xr_island_heartbeat_encode(const xr_island_heartbeat_t *h, ui
 
 /* 1 and the heartbeat in `h` when the `count` bytes at `in` are one; 0 and `h` untouched when not. */
 static inline int xr_island_heartbeat_decode(const uint8_t *in, size_t count, xr_island_heartbeat_t *h) {
-	(void)in;
-	(void)count;
-	(void)h;
-	return 0;
+	/* The class byte first: sub_index means something else in every other class. */
+	if (count != XR_PACKET_SIZE || (xr__gu32(in + XR_PACKET_OFF_CLASS_OWNER) >> 24) != (uint32_t)XR_PACKET_CLASS_COMMAND ||
+	    xr__gu32(in + XR_PACKET_OFF_SUB_INDEX) != XR_HEARTBEAT_SUB_INDEX)
+		return 0;
+	h->zone = xr__gu32(in + XR_HEARTBEAT_OFF_ZONE);
+	h->owner = xr__gu64(in + XR_HEARTBEAT_OFF_OWNER);
+	h->epoch = xr__gu64(in + XR_HEARTBEAT_OFF_EPOCH);
+	h->tick = xr__gu64(in + XR_HEARTBEAT_OFF_TICK);
+	h->durable_tick = xr__gu64(in + XR_HEARTBEAT_OFF_DURABLE_TICK);
+	return 1;
 }
 
 #ifdef __cplusplus

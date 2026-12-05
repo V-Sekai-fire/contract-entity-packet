@@ -70,8 +70,15 @@ def readHeartbeatFields (b : Bytes) : IslandHeartbeat :=
     epoch := getU64 b HEARTBEAT_OFF_EPOCH, tick := getU64 b HEARTBEAT_OFF_TICK,
     durableTick := getU64 b HEARTBEAT_OFF_DURABLE_TICK }
 
-/-- The heartbeat in `b`, or `none` when `b` is not one. Nothing reads command type 1 yet. -/
-def decodeHeartbeat (_b : Bytes) : Option IslandHeartbeat := none
+/-- The heartbeat in `b`, or `none` when `b` is not one: not exactly `SIZE` bytes, a class byte
+    other than `command`, or another `subIndex`. The class byte comes first, because `subIndex`
+    means something else in every other class: netphysd puts a prop's zone there. `gid`, `hlc`, the
+    owner bits, run B and the reserved tail are not read. -/
+def decodeHeartbeat (b : Bytes) : Option IslandHeartbeat :=
+  if b.size == SIZE && getU32 b OFF_CLASS_OWNER >>> 24 == Class.command.toByte.toUInt32
+      && getU32 b OFF_SUB_INDEX == HEARTBEAT_SUB_INDEX then
+    some (readHeartbeatFields b)
+  else none
 
 /-- A heartbeat from a seed, for the golden vectors and the sweep in `heartbeat_check`. Seed 0 is
     every field zero and seed 1 every field at its largest. The others put a different number in
@@ -89,6 +96,7 @@ def mkHeartbeat (n : Nat) : IslandHeartbeat :=
 /-- The heartbeat the README and the consumers show: zone 7777, owner 3, epoch 2, tick 1000. -/
 def EXAMPLE_HEARTBEAT : IslandHeartbeat := ⟨7777, 3, 2, 1000, 1000⟩
 
+#guard decodeHeartbeat (encodeHeartbeat EXAMPLE_HEARTBEAT) == some EXAMPLE_HEARTBEAT
 #guard hex (encodeHeartbeat EXAMPLE_HEARTBEAT) ==
   "00000000611e000003000000000000000200000000000000e803000000000000e8030000000000000000000000000000" ++
   "00000080010024000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
