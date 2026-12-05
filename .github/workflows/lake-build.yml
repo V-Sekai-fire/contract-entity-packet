@@ -189,3 +189,22 @@ jobs:
         run: node test/predict_rot_guard.mjs build/entity_predict_rot.mjs build/entity_predict_rot_bigint.mjs
       - name: How long a prediction takes, Number and BigInt (not a gate)
         run: node test/predict_rot_bench.mjs build/predict_rot_golden.csv build/entity_predict_rot.mjs build/entity_predict_rot_bigint.mjs
+
+      # The island clock: how a host stamps an island's ticks. hlc_check holds the HLC rules that the
+      # stamps rest on. island_clock_check holds every stamp above the committed one and not behind
+      # the host's clock, across restarts, takeovers, resends and wipes, and catches a host that
+      # skips Hlc.recv or counts its steps.
+      - name: HLC properties
+        run: |
+          lake build hlc_check
+          lake exe hlc_check
+      - name: Island clock properties
+        run: |
+          lake build island_clock_check
+          lake exe island_clock_check
+      - name: A host that stamps from its raw clock without Hlc.recv is caught
+        run: "! lake exe island_clock_check plant-raw-clock"
+      - name: A host whose stamp counts its steps from 0 is caught
+        run: "! lake exe island_clock_check plant-counter"
+      - name: The committed island clock vectors are still the emitted ones
+        run: diff -u island_clock_golden.csv build/island_clock_golden.csv

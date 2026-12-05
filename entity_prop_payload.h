@@ -9,9 +9,10 @@
  * them. The mesh and its scale do not change every tick, so they are not here.
  *
  * The tick has one offset and two clocks, by direction, and the two are never compared:
- * - on a STATE frame from the authority, the island tick whose committed state the pose is, the
- *   same counter as the island heartbeat's tick. 0 is the island's genesis, a real tick. Receivers
- *   forget their ticks when they reconnect and when the zone's epoch goes down.
+ * - on a STATE frame from the authority, the island's HLC for the tick whose committed state the
+ *   pose is (EntityPacket/IslandClock.lean), the same word as the island heartbeat's tick. A stamp
+ *   is never 0. Receivers forget their ticks when they reconnect and when the zone's epoch goes
+ *   down.
  * - on a push from a page, the page's own tick, from 1 at page load. 0 means not stamped: the
  *   authority never drops the push for its tick and orders and spaces it by its arrival.
  * Receivers drop only a strictly lower tick, so a sender that writes 0 keeps the old behaviour.
@@ -41,7 +42,7 @@ extern "C" {
 
 typedef struct {
 	int16_t ang_vel[3]; /* about x, y and z: XR_PROP_ANG_VEL_PER_RAD_PER_SECOND codes per rad/s */
-	uint64_t tick; /* the island tick on a STATE frame, the page's tick on a push */
+	uint64_t tick; /* the island's HLC on a STATE frame, the page's tick on a push */
 } xr_prop_payload_t;
 
 /* Writes the payload into the XR_PACKET_SIZE bytes at `packet`: the fields at their offsets and the
