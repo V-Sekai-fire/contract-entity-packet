@@ -26,6 +26,10 @@ The `command` class reads the packet differently, because a command has no posit
 
 The numbers are the contract: never reuse or renumber one, only append. The proofs show that a class survives its byte, that no byte has two readings, that class and owner survive the field for every 24 bit owner, and that an unlisted byte decodes to nothing. `#guard` lines pin the numbers so that renumbering one fails the build.
 
+## Heartbeat
+
+Command type 1 is the island heartbeat. A node that steps an island sends it to every session, several times a second. Its data fills run A: `zone` (u32 at 4), `owner` (u64 at 8, the node that holds the island's lease), `epoch` (u64 at 16, the lease's fence token), `tick` (u64 at 24, the island tick of the newest frames sent) and `durable_tick` (u64 at 32, the last tick committed). `class_owner` is 0x80000000, `sub_index` is 0x00240001, and every other byte is zero, `gid` included. A receiver reads the class byte, byte 51, before `sub_index`, because `sub_index` means something else in every other class. `EntityPacket/Heartbeat.lean` specifies it, and `entity_heartbeat.h`, `entity_heartbeat.mjs` and `heartbeat_golden.csv` are emitted from it.
+
 ## What it is for
 
 The packet carries no floats, so Lean models it exactly and Plausible roundtrip properties find codec gaps without an engine rebuild. `EntityPacket/Codec.lean` names each offset once; the encoder, the decoder and the C and Python emitters all read it. The emitted `xr_grid_entity_packet.h` and `xr_grid_entity_packet.py` are committed so a repository that vendors this one gets a codec without running Lean. Edit `Codec.lean` and replace them with what `packet_emit` writes rather than editing either by hand. `packet_golden.csv` and `packet_golden_full.csv` are committed the same way: 64 known packets as hex, the second with a column for every field, checked by `lake exe golden_check`.

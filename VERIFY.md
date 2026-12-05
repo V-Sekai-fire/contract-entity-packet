@@ -17,6 +17,9 @@ diff entity_predict_rot.mjs build/entity_predict_rot.mjs
 diff entity_predict_rot_bigint.mjs build/entity_predict_rot_bigint.mjs
 diff predict_golden.csv build/predict_golden.csv
 diff predict_rot_golden.csv build/predict_rot_golden.csv
+diff entity_heartbeat.h build/entity_heartbeat.h
+diff entity_heartbeat.mjs build/entity_heartbeat.mjs
+diff heartbeat_golden.csv build/heartbeat_golden.csv
 
 # differential: the C the emitter wrote must produce the Lean bytes
 cc -std=c11 -I build test/golden.c -o build/golden
@@ -25,6 +28,13 @@ cc -std=c11 -I build test/golden.c -o build/golden
 # every field of every golden row: decode the hex, compare, encode back
 lake exe golden_check                      # golden_check: PASS
 lake exe golden_check plant                # must fail: one bit flipped in row 0
+
+# the island heartbeat: properties, then the C and JavaScript against the Lean bytes
+lake exe heartbeat_check                   # heartbeat_check: PASS
+lake exe heartbeat_check plant             # must fail: a decoder that trusts sub_index alone
+cc -std=c11 -I build test/heartbeat_golden.c -o build/heartbeat_golden
+./build/heartbeat_golden build/heartbeat_golden.csv
+node test/heartbeat_golden.mjs build/entity_heartbeat.mjs build/heartbeat_golden.csv
 
 # the prediction kernels: properties, then the C and JavaScript against the Lean numbers
 lake exe predict_check                     # predict_check: PASS

@@ -2,6 +2,7 @@ import EntityPacket.Gen
 import EntityPacket.EmitC
 import EntityPacket.EmitPy
 import EntityPacket.EmitPredict
+import EntityPacket.EmitHeartbeat
 open EntityPacket
 
 -- Three outputs, and they are the same claim three times.
@@ -36,6 +37,12 @@ def main : IO Unit := do
 
   IO.FS.writeFile "build/xr_grid_entity_packet.py" pyModule
   IO.println s!"wrote build/xr_grid_entity_packet.py ({SIZE} bytes, payload at {PAYLOAD_OFFSET})"
+  IO.FS.writeFile "build/entity_heartbeat.h" heartbeatC
+  IO.println "wrote build/entity_heartbeat.h (the island heartbeat, command type 1)"
+  IO.FS.writeFile "build/entity_heartbeat.mjs" heartbeatJs
+  IO.println "wrote build/entity_heartbeat.mjs (the island heartbeat, command type 1)"
+  IO.FS.writeFile "build/heartbeat_golden.csv" heartbeatGolden
+  IO.println s!"wrote build/heartbeat_golden.csv ({HEARTBEAT_GOLDEN_ROWS} heartbeats)"
   IO.FS.writeFile "build/entity_predict.h" predictHeader
   IO.println "wrote build/entity_predict.h (makima displacement and rotation kernels, 128 bit products)"
   IO.FS.writeFile "build/predict_golden.csv" predictGolden
