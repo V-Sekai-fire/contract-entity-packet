@@ -14,6 +14,7 @@ diff xr_grid_entity_packet.h build/xr_grid_entity_packet.h
 diff xr_grid_entity_packet.py build/xr_grid_entity_packet.py
 diff entity_predict.h build/entity_predict.h
 diff entity_predict_rot.mjs build/entity_predict_rot.mjs
+diff entity_predict_rot_bigint.mjs build/entity_predict_rot_bigint.mjs
 diff predict_golden.csv build/predict_golden.csv
 diff predict_rot_golden.csv build/predict_rot_golden.csv
 
@@ -34,6 +35,15 @@ cc -std=c11 -I build test/predict_golden.c -o build/predict_golden
 cc -std=c11 -I build test/predict_rot_golden.c -o build/predict_rot_golden
 ./build/predict_rot_golden build/predict_rot_golden.csv
 node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_golden.csv
+node test/predict_rot_golden.mjs build/entity_predict_rot_bigint.mjs build/predict_rot_golden.csv
+
+# the Number CORDIC of entity_predict_rot.mjs: the bound, then C, Number and BigInt on 20000 rows
+lake env lean test/predict_rot_proved.lean  # four theorems, none on sorry or native_decide
+./build/predict_rot_golden build/predict_rot_sweep.csv
+node test/predict_rot_golden.mjs build/entity_predict_rot.mjs build/predict_rot_sweep.csv
+node test/predict_rot_golden.mjs build/entity_predict_rot_bigint.mjs build/predict_rot_sweep.csv
+node test/predict_rot_guard.mjs build/entity_predict_rot.mjs build/entity_predict_rot_bigint.mjs
+node test/predict_rot_bench.mjs build/predict_rot_golden.csv build/entity_predict_rot.mjs build/entity_predict_rot_bigint.mjs
 
 # differential: the engine's C++ XRGridEntityPacket.decode must match
 godot --headless --script packet_diff.gd   # PACKET DIFFERENTIAL PASS
@@ -64,3 +74,32 @@ The control: on a passing file it flips each of the 800 bits of each row's `hex`
 All 18 columns take 64 different values in the 64 rows, so no field is constant. The coverage is narrow: `gid`, `hlc`, `class_owner` and `sub_index` stay under 446, so their upper two bytes are zero in every row, and `vel`, `accel` and `rot` stay within 72 codes of -32767, so no row holds a positive Int16. The generator is not changed here, because a change would change `packet_golden.csv`.
 
 The swing-twist converters have their own check, `lake exe rot_check`, described in `SWING_TWIST.md`.
+
+## The Number CORDIC of the JavaScript rotation kernel
+
+`entity_predict_rot.mjs` runs the two CORDIC loops on Numbers and the rest of the kernel on BigInt. A
+Number is an IEEE 754 binary64 value. It holds every integer of magnitude 2^53 or less, and the
+loops only add, subtract and divide by 2^i before `Math.trunc`. While every value stays within
+2^53, each of those results is exact, so the loops compute the integers that the spec, the BigInt
+reference and the C kernel compute. `EntityPacket/PredictRotBound.lean` proves that every value
+stays within 2^53 for every input of the predictor:
+
+- `cordicVectoring_within`: from an entry within `CORDIC_NUMBER_ENTRY_LIMIT` (2^50), every state of
+  the vectoring loop.
+- `cordicRotation_within` and `cordicCosSinFold_within`: every state of the rotation loop, for any
+  angle, because the fold to a quarter turn is BigInt.
+- `predictRot_atan2_within_guard`: every `atan2` of the predictor starts within the limit, for any
+  codes, spacings, lag and output rounding. The quaternions it is called on are products of CORDIC
+  outputs, and a product's norm is at most the product of its factors' norms, so each squared norm
+  stays under 2^98.
+
+Past the limit the kernel throws a `RangeError` instead of rounding. `test/predict_rot_guard.mjs`
+checks the refusal, and that the kernel with its guard removed gives a wrong angle for entries
+past 2^53. The domain sweep, `predict_rot_sweep.csv`, is 20000 rows drawn from every int16 code,
+spacings and lags from -2 to 66, and smooth histories; CI emits it and does not commit it.
+
+The Number kernel gives the same results on every engine. ECMAScript defines Number arithmetic as
+binary64 with round to nearest, ties to even, with no fused multiply-add and no wider intermediate.
+The C kernel is integer arithmetic only, so `-ffp-contract=off -msse2 -mfpmath=sse` change nothing
+in it; CI keeps them on the C harness so that a float added later is compiled one way, and fails
+the build if `float` or `double` appears in `entity_predict.h`.
