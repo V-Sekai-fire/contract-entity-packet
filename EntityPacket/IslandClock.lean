@@ -35,7 +35,7 @@ namespace IslandClock
 /-- The island's clock on a node that starts to host the island at its clock's `pt` milliseconds,
     from `committed`, the stamp of the island's last committed tick (`Hlc.zero` when there is
     none). `none` when the counter would overflow. -/
-def resume (_committed : Hlc) (_pt : Nat) : Option Hlc := some Hlc.zero
+def resume (committed : Hlc) (pt : Nat) : Option Hlc := Hlc.recv Hlc.zero committed pt
 
 /-- The stamp of the tick that a host stages at its clock's `pt` milliseconds, from the island's
     clock `clock`. The island's clock is the stamp after it. `none` when the counter would
