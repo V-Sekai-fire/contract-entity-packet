@@ -32,3 +32,6 @@ root = "GoldenCheck"
 [[lean_exe]]
 name = "hlc_check"
 root = "HlcCheck"
+[[lean_exe]]
+name = "heartbeat_check"
+root = "HeartbeatCheck"

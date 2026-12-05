@@ -65,6 +65,30 @@ jobs:
         run: |
           cc -std=c11 -Wall -Wextra -Werror -I build test/golden.c -o build/golden
           ./build/golden build/packet_golden.csv
+      # The island heartbeat, command type 1: its properties, a decoder that skips the class byte,
+      # and the C and JavaScript codecs held to the Lean bytes. The page vendors the JavaScript.
+      - name: Heartbeat properties
+        run: |
+          lake build heartbeat_check
+          lake exe heartbeat_check
+      - name: A heartbeat decoder that trusts sub_index alone is caught
+        run: "! lake exe heartbeat_check plant"
+      - name: The committed heartbeat header, module and vectors are still the emitted ones
+        run: |
+          diff -u entity_heartbeat.h build/entity_heartbeat.h
+          diff -u entity_heartbeat.mjs build/entity_heartbeat.mjs
+          diff -u heartbeat_golden.csv build/heartbeat_golden.csv
+      - name: The C heartbeat codec agrees with the Lean bytes
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I build test/heartbeat_golden.c -o build/heartbeat_golden
+          ./build/heartbeat_golden build/heartbeat_golden.csv
+      - name: The JavaScript heartbeat codec agrees with the Lean bytes
+        run: node test/heartbeat_golden.mjs build/entity_heartbeat.mjs build/heartbeat_golden.csv
+      - name: A JavaScript decoder that reads the tick at the durable tick's offset is caught
+        run: |
+          mkdir -p build/plant-heartbeat
+          python3 -c "s=open('build/entity_heartbeat.mjs').read(); o='tick: view.getBigUint64(HEARTBEAT_OFF.TICK, true)'; assert o in s; open('build/plant-heartbeat/entity_heartbeat.mjs','w').write(s.replace(o,'tick: view.getBigUint64(HEARTBEAT_OFF.DURABLE_TICK, true)'))"
+          ! node test/heartbeat_golden.mjs build/plant-heartbeat/entity_heartbeat.mjs build/heartbeat_golden.csv
       - name: Rotation converters round trip and catch their planted defects
         run: |
           lake build rot_check
