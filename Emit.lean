@@ -2,6 +2,7 @@ import EntityPacket.Gen
 import EntityPacket.EmitC
 import EntityPacket.EmitPy
 import EntityPacket.EmitPredict
+import EntityPacket.PredictRot
 open EntityPacket
 
 -- Three outputs, and they are the same claim three times.
@@ -40,3 +41,5 @@ def main : IO Unit := do
   IO.println "wrote build/entity_predict.h (makima displacement kernel, 128 bit products)"
   IO.FS.writeFile "build/predict_golden.csv" predictGolden
   IO.println "wrote build/predict_golden.csv (512 vectors)"
+  IO.FS.writeFile "build/predict_rot_golden.csv" predictRotGolden
+  IO.println "wrote build/predict_rot_golden.csv (768 vectors)"

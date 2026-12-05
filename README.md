@@ -34,6 +34,10 @@ The packet carries no floats, so Lean models it exactly and Plausible roundtrip 
 
 `EntityPacket/Predict.lean` is a dead-reckoning kernel in whole numbers: the Makima curve through the `vel` samples of an acked snapshot at ticks L-2, L-1 and L and the packet's own at L+lag, summed over the lag, in micrometres. `entity_predict.h` is emitted from it, with 128 bit products. It does not change the wire. A decoder that uses it holds three acked snapshots of `vel` per entity per client. `lake exe predict_check` runs its properties.
 
+## Rotation prediction
+
+`EntityPacket/PredictRot.lean` predicts the three `rot` codes the same way. The change of a code over one tick is the velocity, and the position kernel sums the Makima curve through the changes at four consecutive ticks, at one code per tick per code. The twist wraps, so its changes and its result are taken modulo 2^16; a swing code saturates. There is no floating point, so every end computes the same codes. `predict_rot_golden.csv` holds 768 emitted vectors; `lake exe predict_rot_check` runs the properties.
+
 ## Build, test and emit
 
 ```sh

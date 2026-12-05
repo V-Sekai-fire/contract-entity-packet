@@ -85,6 +85,15 @@ jobs:
         run: |
           cc -std=c11 -Wall -Wextra -Werror -I build test/predict_golden.c -o build/predict_golden
           ./build/predict_golden build/predict_golden.csv
+      # Orientation: the same kernel over the per-tick change of each rotation code.
+      - name: Rotation prediction properties
+        run: |
+          lake build predict_rot_check
+          lake exe predict_rot_check
+      - name: The floor-division rotation kernel is caught
+        run: "! lake exe predict_rot_check plant"
+      - name: The committed rotation vectors are still the emitted ones
+        run: diff -u predict_rot_golden.csv build/predict_rot_golden.csv
       - name: A C kernel that truncates instead of rounding is caught
         run: |
           mkdir -p build/plant

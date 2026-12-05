@@ -23,6 +23,10 @@ name = "predict_check"
 root = "PredictCheck"
 
 [[lean_exe]]
+name = "predict_rot_check"
+root = "PredictRotCheck"
+
+[[lean_exe]]
 name = "golden_check"
 root = "GoldenCheck"
 [[lean_exe]]
