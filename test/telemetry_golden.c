@@ -61,7 +61,7 @@ static void text_of(const xr_telemetry_t *t, char *out, size_t capacity)
 		case XR_TELEMETRY_KIND_SPAN:
 			at = snprintf(out, capacity, "span session=%llu build=%u name=%u start=%u duration=%u status=%u attributes=",
 			              (unsigned long long)t->session, (unsigned)t->build, (unsigned)t->span_name,
-			              (unsigned)t->start_offset_seconds, (unsigned)t->duration_seconds, (unsigned)t->status);
+			              (unsigned)t->start_offset_minutes, (unsigned)t->duration_minutes, (unsigned)t->status);
 			for (int i = 0; i < t->attribute_count; i++)
 				at += snprintf(out + at, capacity - at, "%s%u:%u", i ? ";" : "", (unsigned)t->attributes[i].id,
 				               (unsigned)t->attributes[i].value);

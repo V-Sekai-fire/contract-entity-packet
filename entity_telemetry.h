@@ -145,10 +145,10 @@ typedef struct {
 	uint16_t minute_index;
 	uint8_t metric_count;
 	xr_telemetry_metric_t metrics[XR_TELEMETRY_GAUGE_CAPACITY];
-	/* span: times are whole seconds since the session started */
+	/* span: times are whole minutes since the session started */
 	uint16_t span_name;
-	uint32_t start_offset_seconds;
-	uint32_t duration_seconds;
+	uint32_t start_offset_minutes;
+	uint32_t duration_minutes;
 	uint8_t status;
 	uint8_t attribute_count;
 	xr_telemetry_attribute_t attributes[XR_TELEMETRY_SPAN_CAPACITY];
@@ -252,8 +252,8 @@ static inline int xr_telemetry_encode(const xr_telemetry_t *t, uint8_t *out) {
 			out[XR_TELEMETRY_OFF_SPAN_ATTRIBUTE_COUNT] = t->attribute_count;
 			out[XR_TELEMETRY_OFF_SPAN_NAME] = (uint8_t)t->span_name;
 			out[XR_TELEMETRY_OFF_SPAN_NAME + 1] = (uint8_t)(t->span_name >> 8);
-			xr__pu32(out + XR_TELEMETRY_OFF_SPAN_START_OFFSET, t->start_offset_seconds);
-			xr__pu32(out + XR_TELEMETRY_OFF_SPAN_DURATION, t->duration_seconds);
+			xr__pu32(out + XR_TELEMETRY_OFF_SPAN_START_OFFSET, t->start_offset_minutes);
+			xr__pu32(out + XR_TELEMETRY_OFF_SPAN_DURATION, t->duration_minutes);
 			out[XR_TELEMETRY_OFF_SPAN_STATUS] = t->status;
 			for (int i = 0; i < t->attribute_count; i++) {
 				uint8_t *slot = out + xr_telemetry_span_slots[i];
@@ -310,8 +310,8 @@ static inline int xr_telemetry_decode(const uint8_t *in, size_t count, xr_teleme
 			read.attribute_count = in[XR_TELEMETRY_OFF_SPAN_ATTRIBUTE_COUNT];
 			if (read.attribute_count > XR_TELEMETRY_SPAN_CAPACITY) return 0;
 			read.span_name = xr__telemetry_gu16(in + XR_TELEMETRY_OFF_SPAN_NAME);
-			read.start_offset_seconds = xr__gu32(in + XR_TELEMETRY_OFF_SPAN_START_OFFSET);
-			read.duration_seconds = xr__gu32(in + XR_TELEMETRY_OFF_SPAN_DURATION);
+			read.start_offset_minutes = xr__gu32(in + XR_TELEMETRY_OFF_SPAN_START_OFFSET);
+			read.duration_minutes = xr__gu32(in + XR_TELEMETRY_OFF_SPAN_DURATION);
 			read.status = in[XR_TELEMETRY_OFF_SPAN_STATUS];
 			for (int i = 0; i < read.attribute_count; i++) {
 				read.attributes[i].id = xr__telemetry_gu16(in + xr_telemetry_span_slots[i]);

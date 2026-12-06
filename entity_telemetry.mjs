@@ -139,8 +139,8 @@ export function encodeTelemetry(input) {
 		case TELEMETRY_KIND.SPAN:
 			bytes[TELEMETRY_OFF.SPAN_ATTRIBUTE_COUNT] = record.attributes.length;
 			view.setUint16(TELEMETRY_OFF.SPAN_NAME, record.name, true);
-			view.setUint32(TELEMETRY_OFF.SPAN_START_OFFSET, record.startOffsetSeconds, true);
-			view.setUint32(TELEMETRY_OFF.SPAN_DURATION, record.durationSeconds, true);
+			view.setUint32(TELEMETRY_OFF.SPAN_START_OFFSET, record.startOffsetMinutes, true);
+			view.setUint32(TELEMETRY_OFF.SPAN_DURATION, record.durationMinutes, true);
 			bytes[TELEMETRY_OFF.SPAN_STATUS] = record.status;
 			record.attributes.forEach((attribute, index) => {
 				view.setUint16(SPAN_SLOTS[index], attribute.id, true);
@@ -172,8 +172,8 @@ function clampRecord(record) {
 			return { ...common, minuteIndex: clamp(record.minuteIndex, 0xffff),
 				metrics: record.metrics.map((metric) => ({ id: metric.id, value: clamp(metric.value, 0xffffffff) })) };
 		case TELEMETRY_KIND.SPAN:
-			return { ...common, name: record.name, startOffsetSeconds: clamp(record.startOffsetSeconds, 0xffffffff),
-				durationSeconds: clamp(record.durationSeconds, 0xffffffff), status: record.status,
+			return { ...common, name: record.name, startOffsetMinutes: clamp(record.startOffsetMinutes, 0xffffffff),
+				durationMinutes: clamp(record.durationMinutes, 0xffffffff), status: record.status,
 				attributes: record.attributes.map((attribute) => ({ id: attribute.id, value: attribute.value })) };
 		case TELEMETRY_KIND.LOG:
 			return { ...common, severity: record.severity, eventName: record.eventName, codeFile: record.codeFile,
@@ -206,8 +206,8 @@ export function decodeTelemetry(bytes) {
 			const count = bytes[TELEMETRY_OFF.SPAN_ATTRIBUTE_COUNT];
 			if (count > SPAN_SLOTS.length) return null;
 			record = { ...common, name: view.getUint16(TELEMETRY_OFF.SPAN_NAME, true),
-				startOffsetSeconds: view.getUint32(TELEMETRY_OFF.SPAN_START_OFFSET, true),
-				durationSeconds: view.getUint32(TELEMETRY_OFF.SPAN_DURATION, true), status: bytes[TELEMETRY_OFF.SPAN_STATUS],
+				startOffsetMinutes: view.getUint32(TELEMETRY_OFF.SPAN_START_OFFSET, true),
+				durationMinutes: view.getUint32(TELEMETRY_OFF.SPAN_DURATION, true), status: bytes[TELEMETRY_OFF.SPAN_STATUS],
 				attributes: SPAN_SLOTS.slice(0, count).map((slot) => ({ id: view.getUint16(slot, true), value: view.getUint16(slot + 2, true) })) };
 			break;
 		}

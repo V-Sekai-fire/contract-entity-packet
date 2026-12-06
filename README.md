@@ -46,12 +46,12 @@ Command type 2 is anonymous client telemetry. One packet is one OpenTelemetry re
 | gauge slots 20, 26, 32, 56, 62 ... 92 | metric id u16, value u32 in the registry unit | one Gauge `NumberDataPoint` each: metric name and unit from the registry, `asInt` = value, `timeUnixNano` = receive time |
 | span 17 | attribute count, 0-12 | |
 | span 18-19 | span name id | `Span.name`, kind INTERNAL |
-| span 20-23, 24-27 | start offset and duration, whole seconds | `endTimeUnixNano` = receive time, `startTimeUnixNano` = end - duration; start offset as attribute `hidama.span.start_offset` |
+| span 20-23, 24-27 | start offset and duration, whole minutes | `endTimeUnixNano` = receive time, `startTimeUnixNano` = end - duration × 60 s; start offset as attribute `hidama.span.start_offset` (min) |
 | span 28 | status 0 Unset, 1 Ok, 2 Error | `Status.code` |
 | span slots 30, 34, 56, 60 ... 92 | attribute id u16, value u16 | `Span.attributes`: enumeration as its name string, boolean, or integer |
 | log 17 | SeverityNumber 1-24 | `LogRecord.severityNumber` |
 | log 18-19 | event name id | `LogRecord.eventName` |
-| log 20-21 | code file id, 0 = not ours | `code.file.path` from the registry |
+| log 20-21 | code file id, 0 = no registered file (and line, column 0 when the top frame is not ours) | `code.file.path` from the registry |
 | log 22-23 | message hash: FNV-1a 32 over UTF-8, high half xor low half | attribute `hidama.log.message_hash` |
 | log 24-27, 28-31 | line, column (0 = unknown) | `code.line.number`, `code.column.number` |
 | log 32-33 | occurrences since the last report | attribute `hidama.log.occurrences` |

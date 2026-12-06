@@ -31,7 +31,7 @@ function textOf(record) {
 	switch (record.kind) {
 		case TELEMETRY_KIND.GAUGE: return `gauge ${common} minute=${record.minuteIndex} metrics=${pairs(record.metrics)}`;
 		case TELEMETRY_KIND.SPAN:
-			return `span ${common} name=${record.name} start=${record.startOffsetSeconds} duration=${record.durationSeconds} status=${record.status} attributes=${pairs(record.attributes)}`;
+			return `span ${common} name=${record.name} start=${record.startOffsetMinutes} duration=${record.durationMinutes} status=${record.status} attributes=${pairs(record.attributes)}`;
 		case TELEMETRY_KIND.LOG:
 			return `log ${common} severity=${record.severity} event=${record.eventName} file=${record.codeFile} line=${record.line} column=${record.column} hash=${record.messageHash} occurrences=${record.occurrences}`;
 		default: return `kind ${record.kind}`;

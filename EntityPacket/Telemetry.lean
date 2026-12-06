@@ -184,18 +184,18 @@ def SPAN_STATUS_UNSET : UInt8 := 0
 def SPAN_STATUS_OK : UInt8 := 1
 def SPAN_STATUS_ERROR : UInt8 := 2
 
-/-- One span. Times are whole seconds since the session started, never a clock reading. Attributes are
+/-- One span. Times are whole minutes since the session started, never a clock reading. Attributes are
     (attribute id, value) pairs in ascending id order. -/
 structure TelemetrySpan where
   name : UInt16
-  startOffsetSeconds : UInt32
-  durationSeconds : UInt32
+  startOffsetMinutes : UInt32
+  durationMinutes : UInt32
   status : UInt8
   attributes : List (UInt16 × UInt16)
   deriving DecidableEq, Repr
 
-/-- One log record. `severity` is the OTel SeverityNumber, 1 to 24. `codeFile` 0 means the top frame
-    is not in a file of ours; `line` and `column` 0 mean unknown. `occurrences` counts this record
+/-- One log record. `severity` is the OTel SeverityNumber, 1 to 24. `codeFile` 0 means no registered
+    file; a sender whose top frame is not in a file of ours sends `codeFile`, `line` and `column` 0. `occurrences` counts this record
     since the last one sent. -/
 structure TelemetryLog where
   severity : UInt8
@@ -236,8 +236,8 @@ def GAUGE_METRIC_SLOT_LEN : Nat := 6
 
 def SPAN_OFF_ATTRIBUTE_COUNT : Nat := 17              -- one UInt8
 def SPAN_OFF_NAME : Nat := 18                         -- one UInt16
-def SPAN_OFF_START_OFFSET : Nat := 20                 -- one UInt32, seconds
-def SPAN_OFF_DURATION : Nat := 24                     -- one UInt32, seconds
+def SPAN_OFF_START_OFFSET : Nat := 20                 -- one UInt32, minutes
+def SPAN_OFF_DURATION : Nat := 24                     -- one UInt32, minutes
 def SPAN_OFF_STATUS : Nat := 28                       -- one UInt8; byte 29 stays zero
 /-- Each slot is a UInt16 attribute id and a UInt16 value. -/
 def SPAN_ATTRIBUTE_SLOTS : List Nat := [30, 34, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92]
@@ -373,8 +373,8 @@ def encodeTelemetry (t : Telemetry) : Option Bytes :=
     | .span spanBody =>
       b := putU8 b SPAN_OFF_ATTRIBUTE_COUNT spanBody.attributes.length.toUInt8
       b := putU16 b SPAN_OFF_NAME spanBody.name
-      b := putU32 b SPAN_OFF_START_OFFSET spanBody.startOffsetSeconds
-      b := putU32 b SPAN_OFF_DURATION spanBody.durationSeconds
+      b := putU32 b SPAN_OFF_START_OFFSET spanBody.startOffsetMinutes
+      b := putU32 b SPAN_OFF_DURATION spanBody.durationMinutes
       b := putU8 b SPAN_OFF_STATUS spanBody.status
       for (slot, (attributeId, value)) in SPAN_ATTRIBUTE_SLOTS.zip spanBody.attributes do
         b := putU16 b slot attributeId
@@ -407,8 +407,8 @@ def readTelemetryBody (b : Bytes) (checkKind : Bool) : Option TelemetryBody :=
   let readSpan : Option TelemetryBody :=
     let count := (getU8 b SPAN_OFF_ATTRIBUTE_COUNT).toNat
     if count > SPAN_ATTRIBUTE_SLOTS.length then none else
-    some (.span { name := getU16 b SPAN_OFF_NAME, startOffsetSeconds := getU32 b SPAN_OFF_START_OFFSET,
-                  durationSeconds := getU32 b SPAN_OFF_DURATION, status := getU8 b SPAN_OFF_STATUS,
+    some (.span { name := getU16 b SPAN_OFF_NAME, startOffsetMinutes := getU32 b SPAN_OFF_START_OFFSET,
+                  durationMinutes := getU32 b SPAN_OFF_DURATION, status := getU8 b SPAN_OFF_STATUS,
                   attributes := (SPAN_ATTRIBUTE_SLOTS.take count).map fun slot => (getU16 b slot, getU16 b (slot + 2)) })
   let readLog : Option TelemetryBody :=
     some (.log { severity := getU8 b LOG_OFF_SEVERITY, eventName := getU16 b LOG_OFF_EVENT_NAME,
@@ -456,7 +456,7 @@ def Telemetry.text (t : Telemetry) : String :=
   match t.body with
   | .gauge g => s!"gauge {common} minute={g.minuteIndex} metrics=" ++
       pairsText (g.metrics.map fun (id, value) => (id.toNat, value.toNat))
-  | .span s => s!"span {common} name={s.name} start={s.startOffsetSeconds} duration={s.durationSeconds} " ++
+  | .span s => s!"span {common} name={s.name} start={s.startOffsetMinutes} duration={s.durationMinutes} " ++
       s!"status={s.status} attributes=" ++ pairsText (s.attributes.map fun (id, value) => (id.toNat, value.toNat))
   | .log l => s!"log {common} severity={l.severity} event={l.eventName} file={l.codeFile} line={l.line} " ++
       s!"column={l.column} hash={l.messageHash} occurrences={l.occurrences}"
