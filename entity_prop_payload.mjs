@@ -9,12 +9,12 @@
 // every tick, so they are not here.
 //
 // The tick has one offset and two clocks, by direction, and the two are never compared. On a STATE
-// frame from the authority it is the island tick whose committed state the pose is, the same
-// counter as the island heartbeat's tick, and 0 is the island's genesis, a real tick; receivers
-// forget their ticks when they reconnect and when the zone's epoch goes down. On a push from a page
-// it is the page's own tick, from 1 at page load, and 0 means not stamped: the authority never drops
-// the push for its tick and orders and spaces it by its arrival. Receivers drop only a strictly
-// lower tick, so a sender that writes 0 keeps the old behaviour.
+// frame from the authority it is the island's HLC for the tick whose committed state the pose is
+// (EntityPacket/IslandClock.lean), the same word as the island heartbeat's tick, and a stamp is
+// never 0; receivers forget their ticks when they reconnect and when the zone's epoch goes down.
+// On a push from a page it is the page's own tick, from 1 at page load, and 0 means not stamped:
+// the authority never drops the push for its tick and orders and spaces it by its arrival.
+// Receivers drop only a strictly lower tick, so a sender that writes 0 keeps the old behaviour.
 //
 // SPDX-License-Identifier: MIT
 

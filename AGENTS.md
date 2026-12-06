@@ -4,13 +4,13 @@ Shared rules for every hidama repository: https://github.com/V-Sekai-fire/hidama
 
 ## This repository
 
-The Lean 4 source of truth for the fixed-size, all-integral entity packet: layout, classes, the island heartbeat, a prop's payload, the prediction kernels and the codecs emitted from them. `README.md` holds the byte layout. The numbers are the contract: never reuse or renumber one, only append.
+The Lean 4 source of truth for the fixed-size, all-integral entity packet: layout, classes, the island heartbeat, a prop's payload, how a host stamps an island's ticks, the prediction kernels and the codecs emitted from them. `README.md` holds the byte layout. The numbers are the contract: never reuse or renumber one, only append.
 
 This repository may include only the Lean spec, its property tests, the emitted C, JavaScript and Python files, the golden vectors, and the differential tests that hold the emitted files to the Lean bytes. It has no floating point in the integer kernels, and no engine code.
 
 ### What lives where
 - `EntityPacket/`: the spec. `Codec.lean` names each offset once, and the encoder, the decoder and the emitters read it. `Classes.lean` lists the classes once.
-- `Emit.lean`, `*Check.lean`, `Main.lean`: the executables. Targets are in `lakefile.toml`: `packet_demo`, `packet_emit`, `rot_check`, `predict_check`, `rot_predict_check`, `golden_check`, `hlc_check`, `heartbeat_check` and `prop_payload_check`.
+- `Emit.lean`, `*Check.lean`, `Main.lean`: the executables. Targets are in `lakefile.toml`: `packet_demo`, `packet_emit`, `rot_check`, `predict_check`, `rot_predict_check`, `golden_check`, `hlc_check`, `heartbeat_check`, `prop_payload_check` and `island_clock_check`.
 - `test/`: the C and JavaScript differentials against the Lean bytes, and the planted-fault and bound checks.
 - `VERIFY.md`: the differentials that keep the C codec, the Python codec and the engine in agreement with the spec.
 
@@ -42,6 +42,10 @@ The ruleset on `main` has a merge queue and requires one check: `prek`. The work
     ! lake exe rot_predict_check plant
     lake env lean test/predict_rot_proved.lean
     ! grep -nwE 'float|double' build/entity_predict.h
+    lake build hlc_check && lake exe hlc_check
+    lake build island_clock_check && lake exe island_clock_check
+    ! lake exe island_clock_check plant-raw-clock
+    ! lake exe island_clock_check plant-counter
 
 Between them, the workflow also diffs every emitted header, module and vector file below against a fresh `lake exe packet_emit`, runs each C and JavaScript codec against its golden CSV with `test/*_golden.c` and `test/*_golden.mjs`, and plants a fault in each codec that the differential must catch. Read the workflow for the full list before you add a gate: a new emitted file needs a diff step and a planted fault.
 
@@ -52,6 +56,7 @@ Between them, the workflow also diffs every emitted header, module and vector fi
 - `xr_grid_entity_packet.h`, `xr_grid_entity_packet.py` (CI does not diff the Python module, so regenerate it by hand in the same PR)
 - `entity_heartbeat.h`, `entity_heartbeat.mjs`, `heartbeat_golden.csv`
 - `entity_prop_payload.h`, `entity_prop_payload.mjs`, `prop_payload_golden.csv`
+- `island_clock_golden.csv`
 - `entity_predict.h`, `predict_golden.csv`
 - `entity_predict_rot.mjs`, `entity_predict_rot_bigint.mjs`, `predict_rot_golden.csv`
 

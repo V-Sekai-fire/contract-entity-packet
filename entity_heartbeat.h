@@ -5,9 +5,10 @@
  * heartbeat_check holds it, then emit again.
  *
  * A node that steps an island sends one to every session: the zone, the node that holds the
- * island's lease, the lease's epoch, the tick it is sent for and the last tick it committed. It
- * sends the heartbeat for tick T before T's frames. It is told apart by the class byte and
- * subIndex, never by its length: every packet is XR_PACKET_SIZE bytes.
+ * island's lease, the lease's epoch, and the island's HLC for the tick it is sent for and for the
+ * last tick it committed (EntityPacket/IslandClock.lean). It sends the heartbeat for tick T before
+ * T's frames. It is told apart by the class byte and subIndex, never by its length: every packet
+ * is XR_PACKET_SIZE bytes.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -39,8 +40,8 @@ typedef struct {
 	uint32_t zone;
 	uint64_t owner; /* the node that holds the island's lease */
 	uint64_t epoch; /* the lease's epoch, its fence token */
-	uint64_t tick; /* the island tick T it is sent for, before T's frames */
-	uint64_t durable_tick; /* the last tick the node committed, never after tick */
+	uint64_t tick; /* the island's HLC for the tick T it is sent for, before T's frames */
+	uint64_t durable_tick; /* the island's HLC for the last tick committed, never above tick */
 } xr_island_heartbeat_t;
 
 /* `out` must have room for XR_PACKET_SIZE bytes. Every byte is written; those the fields do not
