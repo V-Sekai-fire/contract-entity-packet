@@ -32,6 +32,32 @@ Command type 1 is the island heartbeat. A node that steps an island sends it to 
 
 A node sends an island's heartbeat for tick T before that tick's frames; `tick` is T. It sends one on the first tick it steps the island, so a receiver hears an epoch before the frames stamped under it. The network can still lose or reorder a heartbeat, so no receiver rule depends on this order.
 
+## Telemetry
+
+Command type 2 is anonymous client telemetry. One packet is one OpenTelemetry record, and the gateway turns it into that OTLP record with no reshaping. Numbers only: there is no text, no client clock, no address, no user agent and no account. Names are ids in `TELEMETRY_REGISTRY` (`EntityPacket/Telemetry.lean`, also `telemetry_registry.csv`); a name with no id cannot be encoded, which is the data-minimisation rule. `class_owner` is 0x80000000, `sub_index` is (used << 16) | 2, and the decoder refuses a packet with any nonzero byte outside its fields, an unknown kind, or a value the registry does not allow. `entity_telemetry.h`, `entity_telemetry.mjs` and the three `telemetry_*.csv` files are emitted from it.
+
+| Bytes | Field | OTLP |
+|---|---|---|
+| 4-11 | `session` u64, random per page load or process start, never stored | resource attribute `session.id` (hex) |
+| 12-15 | `build` u32 | resource attribute `service.version` |
+| 16 | `kind`: 1 gauge, 2 span, 3 log | which signal |
+| gauge 17 | metric count, 1-10 | |
+| gauge 18-19 | `minute_index` u16 | data point attribute `hidama.session.minute` |
+| gauge slots 20, 26, 32, 56, 62 ... 92 | metric id u16, value u32 in the registry unit | one Gauge `NumberDataPoint` each: metric name and unit from the registry, `asInt` = value, `timeUnixNano` = receive time |
+| span 17 | attribute count, 0-12 | |
+| span 18-19 | span name id | `Span.name`, kind INTERNAL |
+| span 20-23, 24-27 | start offset and duration, whole seconds | `endTimeUnixNano` = receive time, `startTimeUnixNano` = end - duration; start offset as attribute `hidama.span.start_offset` |
+| span 28 | status 0 Unset, 1 Ok, 2 Error | `Status.code` |
+| span slots 30, 34, 56, 60 ... 92 | attribute id u16, value u16 | `Span.attributes`: enumeration as its name string, boolean, or integer |
+| log 17 | SeverityNumber 1-24 | `LogRecord.severityNumber` |
+| log 18-19 | event name id | `LogRecord.eventName` |
+| log 20-21 | code file id, 0 = not ours | `code.file.path` from the registry |
+| log 22-23 | message hash: FNV-1a 32 over UTF-8, high half xor low half | attribute `hidama.log.message_hash` |
+| log 24-27, 28-31 | line, column (0 = unknown) | `code.line.number`, `code.column.number` |
+| log 32-33 | occurrences since the last report | attribute `hidama.log.occurrences` |
+
+A sender clamps each number to its field's largest value. A record too large for one packet would span entity packets at reserved Morton codes at or above 2^30, outside every physical position; nothing needs that yet.
+
 ## Prop payload
 
 A prop's payload holds only what changes every tick: `ang_vel` (three Int16 at 62, a rotation-vector rate, 1024 codes per rad/s) and `tick` (u64 at 68). Bytes 76-97 are reserved: senders write zero and receivers ignore them, so a later field can use them. A prop's mesh and scale do not change every tick, so they are not in the payload. No message carries them yet; a later catalog or spawn message will.

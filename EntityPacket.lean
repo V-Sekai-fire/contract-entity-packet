@@ -2,6 +2,7 @@ import EntityPacket.Codec
 import EntityPacket.Classes
 import EntityPacket.Gen
 import EntityPacket.Heartbeat
+import EntityPacket.Telemetry
 import EntityPacket.PropPayload
 import EntityPacket.Predict
 import EntityPacket.PredictRot

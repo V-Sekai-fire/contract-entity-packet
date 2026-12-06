@@ -38,3 +38,6 @@ root = "HeartbeatCheck"
 [[lean_exe]]
 name = "prop_payload_check"
 root = "PropPayloadCheck"
+[[lean_exe]]
+name = "telemetry_check"
+root = "TelemetryCheck"

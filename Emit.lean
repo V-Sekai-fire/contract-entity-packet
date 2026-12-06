@@ -4,6 +4,7 @@ import EntityPacket.EmitPy
 import EntityPacket.EmitPredict
 import EntityPacket.EmitHeartbeat
 import EntityPacket.EmitPropPayload
+import EntityPacket.EmitTelemetry
 open EntityPacket
 
 -- Three outputs, and they are the same claim three times.
@@ -44,6 +45,16 @@ def main : IO Unit := do
   IO.println "wrote build/entity_heartbeat.mjs (the island heartbeat, command type 1)"
   IO.FS.writeFile "build/heartbeat_golden.csv" heartbeatGolden
   IO.println s!"wrote build/heartbeat_golden.csv ({HEARTBEAT_GOLDEN_ROWS} heartbeats)"
+  IO.FS.writeFile "build/entity_telemetry.h" telemetryC
+  IO.println "wrote build/entity_telemetry.h (anonymous telemetry, command type 2)"
+  IO.FS.writeFile "build/entity_telemetry.mjs" telemetryJs
+  IO.println "wrote build/entity_telemetry.mjs (anonymous telemetry, command type 2)"
+  IO.FS.writeFile "build/telemetry_golden.csv" telemetryGolden
+  IO.println s!"wrote build/telemetry_golden.csv ({TELEMETRY_GOLDEN_ROWS} telemetry records)"
+  IO.FS.writeFile "build/telemetry_registry.csv" telemetryRegistryCsv
+  IO.println s!"wrote build/telemetry_registry.csv ({TELEMETRY_REGISTRY.length} registry ids)"
+  IO.FS.writeFile "build/telemetry_derive_golden.csv" telemetryDeriveGolden
+  IO.println "wrote build/telemetry_derive_golden.csv (message hashes and session length buckets)"
   IO.FS.writeFile "build/entity_prop_payload.h" propPayloadC
   IO.println "wrote build/entity_prop_payload.h (a prop's payload: angular velocity and tick)"
   IO.FS.writeFile "build/entity_prop_payload.mjs" propPayloadJs

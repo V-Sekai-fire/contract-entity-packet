@@ -23,6 +23,11 @@ diff heartbeat_golden.csv build/heartbeat_golden.csv
 diff entity_prop_payload.h build/entity_prop_payload.h
 diff entity_prop_payload.mjs build/entity_prop_payload.mjs
 diff prop_payload_golden.csv build/prop_payload_golden.csv
+diff entity_telemetry.h build/entity_telemetry.h
+diff entity_telemetry.mjs build/entity_telemetry.mjs
+diff telemetry_golden.csv build/telemetry_golden.csv
+diff telemetry_registry.csv build/telemetry_registry.csv
+diff telemetry_derive_golden.csv build/telemetry_derive_golden.csv
 
 # differential: the C the emitter wrote must produce the Lean bytes
 cc -std=c11 -I build test/golden.c -o build/golden
@@ -46,6 +51,13 @@ lake exe prop_payload_check plant-reserved # must fail: a reader that refuses a 
 cc -std=c11 -I build test/prop_payload_golden.c -o build/prop_payload_golden
 ./build/prop_payload_golden build/prop_payload_golden.csv
 node test/prop_payload_golden.mjs build/entity_prop_payload.mjs build/prop_payload_golden.csv
+
+# telemetry: properties, six planted decoders, then the C and JavaScript against the Lean bytes
+lake exe telemetry_check                   # telemetry_check: PASS
+lake exe telemetry_check plant-padding     # must fail; also plant-size, -class-owner, -sub-index, -kind, -values
+cc -std=c11 -I build test/telemetry_golden.c -o build/telemetry_golden
+./build/telemetry_golden build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
+node test/telemetry_golden.mjs build/entity_telemetry.mjs build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
 
 # the prediction kernels: properties, then the C and JavaScript against the Lean numbers
 lake exe predict_check                     # predict_check: PASS

@@ -116,6 +116,50 @@ jobs:
           mkdir -p build/plant-prop-payload
           python3 -c "s=open('build/entity_prop_payload.mjs').read(); o='tick: view.getBigUint64(PROP_OFF.TICK, true)'; assert o in s; open('build/plant-prop-payload/entity_prop_payload.mjs','w').write(s.replace(o,'tick: view.getBigUint64(PROP_OFF.ANG_VEL, true)'))"
           ! node test/prop_payload_golden.mjs build/plant-prop-payload/entity_prop_payload.mjs build/prop_payload_golden.csv
+      # Anonymous telemetry, command type 2: its properties, one planted decoder per refusal check,
+      # and the C and JavaScript codecs held to the Lean bytes, registry and derive vectors.
+      - name: Telemetry properties
+        run: |
+          lake build telemetry_check
+          lake exe telemetry_check
+      - name: A telemetry decoder that skips any one of its checks is caught
+        run: |
+          for check in size class-owner sub-index kind values padding; do
+            if lake exe telemetry_check plant-$check > build/telemetry-plant-$check.txt; then
+              echo "plant-$check passed"; exit 1
+            fi
+            grep -q "telemetry_check FAIL (planted" build/telemetry-plant-$check.txt || { cat build/telemetry-plant-$check.txt; exit 1; }
+          done
+      - name: The committed telemetry header, module and vectors are still the emitted ones
+        run: |
+          diff -u entity_telemetry.h build/entity_telemetry.h
+          diff -u entity_telemetry.mjs build/entity_telemetry.mjs
+          diff -u telemetry_golden.csv build/telemetry_golden.csv
+          diff -u telemetry_registry.csv build/telemetry_registry.csv
+          diff -u telemetry_derive_golden.csv build/telemetry_derive_golden.csv
+      - name: The C telemetry codec agrees with the Lean bytes
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I build test/telemetry_golden.c -o build/telemetry_golden
+          ./build/telemetry_golden build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
+      - name: The JavaScript telemetry codec agrees with the Lean bytes
+        run: node test/telemetry_golden.mjs build/entity_telemetry.mjs build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
+      - name: A C telemetry decoder that lets a nonzero padding byte through is caught
+        run: |
+          mkdir -p build/plant-telemetry-c
+          cp build/xr_grid_entity_packet.h build/plant-telemetry-c/
+          python3 -c "s=open('build/entity_telemetry.h').read(); o='if (again[i] != in[i]) return 0;'; assert o in s; open('build/plant-telemetry-c/entity_telemetry.h','w').write(s.replace(o,'(void)again;'))"
+          cc -std=c11 -I build/plant-telemetry-c test/telemetry_golden.c -o build/telemetry_golden_plant
+          ! ./build/telemetry_golden_plant build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
+      - name: A JavaScript telemetry decoder that lets a nonzero padding byte through is caught
+        run: |
+          mkdir -p build/plant-telemetry-js
+          python3 -c "s=open('build/entity_telemetry.mjs').read(); o='if (!again.every((byte, index) => byte === bytes[index])) return null;'; assert o in s; open('build/plant-telemetry-js/entity_telemetry.mjs','w').write(s.replace(o,''))"
+          ! node test/telemetry_golden.mjs build/plant-telemetry-js/entity_telemetry.mjs build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
+      - name: A JavaScript message hash over UTF-16 code units is caught
+        run: |
+          mkdir -p build/plant-telemetry-hash
+          python3 -c "s=open('build/entity_telemetry.mjs').read(); o='new TextEncoder().encode(message)'; assert o in s; open('build/plant-telemetry-hash/entity_telemetry.mjs','w').write(s.replace(o,'Array.from(message, (unit) => unit.charCodeAt(0) & 0xff)'))"
+          ! node test/telemetry_golden.mjs build/plant-telemetry-hash/entity_telemetry.mjs build/telemetry_golden.csv build/telemetry_registry.csv build/telemetry_derive_golden.csv build/heartbeat_golden.csv
       - name: Rotation converters round trip and catch their planted defects
         run: |
           lake build rot_check

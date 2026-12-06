@@ -1,0 +1,16 @@
+id,kind,name,unit,value_type,values
+1,gauge,hidama.client.rtt,ms,none,
+2,gauge,hidama.client.frame_time.p50,us,none,
+3,gauge,hidama.client.frame_time.max,us,none,
+4,gauge,hidama.client.corrections,{correction},none,
+5,gauge,hidama.client.snaps,{snap},none,
+6,gauge,hidama.client.cubes_held,{cube},none,
+7,span,hidama.session,,none,
+8,span,crash,,none,
+9,span_attribute,hidama.client.renderer,,enumeration,other|webgpu|webgl2|native_desktop
+10,span_attribute,hidama.client.vr,,boolean,
+11,span_attribute,hidama.session.disconnect_reason,,enumeration,other|closed_by_player|network_lost|server_gone|error
+12,span_attribute,hidama.client.engine_family,,enumeration,other|chromium|gecko|webkit|godot_desktop
+13,span_attribute,hidama.session.length_bucket,,enumeration,under_1m|1m_to_5m|5m_to_15m|15m_to_30m|30m_to_1h|1h_to_2h|2h_to_4h|4h_or_more
+14,log_event,exception,,none,
+15,log_event,hidama.client.log,,none,
