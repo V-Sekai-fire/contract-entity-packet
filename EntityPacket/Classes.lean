@@ -17,8 +17,6 @@ inductive Class where
   | avatar
   /-- A tracked part of a player: head, hands, hips, by `subIndex`. -/
   | trackedPart
-  /-- A simulated persona that is not a player. -/
-  | persona
   /-- A thing that moves and has a mesh. `payload` holds what changes every tick, its angular
       velocity and the tick of its pose (`PropPayload.lean`); the mesh and its scale do not, so
       they are not in the payload. -/
@@ -33,12 +31,14 @@ inductive Class where
   | command
   deriving DecidableEq, Repr
 
-/-- The wire byte of each class. These numbers are the contract: never reuse or renumber one. -/
+/-- The wire byte of each class. These numbers are the contract: never reuse or renumber one.
+
+    3 was `persona`, a presence that is not a player. It told every receiver which participants are simulated, so it
+    is retired, and 3 stays empty. -/
 def Class.toByte : Class → UInt8
   | .unset => 0
   | .avatar => 1
   | .trackedPart => 2
-  | .persona => 3
   | .prop => 4
   | .camera => 5
   | .light => 6
@@ -49,7 +49,6 @@ def Class.ofByte? : UInt8 → Option Class
   | 0 => some .unset
   | 1 => some .avatar
   | 2 => some .trackedPart
-  | 3 => some .persona
   | 4 => some .prop
   | 5 => some .camera
   | 6 => some .light
@@ -59,7 +58,7 @@ def Class.ofByte? : UInt8 → Option Class
 
 /-- Every class, in wire order: what the emitters walk. -/
 def Class.all : List Class :=
-  [.unset, .avatar, .trackedPart, .persona, .prop, .camera, .light, .node, .command]
+  [.unset, .avatar, .trackedPart, .prop, .camera, .light, .node, .command]
 
 /-- The packet field for a class and an owner. The owner is 24 bits; a larger one has no encoding. -/
 def classOwner (c : Class) (owner : UInt32) : Option UInt32 :=
@@ -71,6 +70,9 @@ def splitClassOwner (w : UInt32) : Option (Class × UInt32) :=
 /-- A class survives its byte. -/
 theorem Class.ofByte_toByte (c : Class) : Class.ofByte? c.toByte = some c := by
   cases c <;> rfl
+
+/-- 3 is not a class: a packet that carries it is dropped. -/
+theorem Class.ofByte_three : Class.ofByte? 3 = none := rfl
 
 /-- Two classes never share a byte. -/
 theorem Class.toByte_injective : Function.Injective Class.toByte := by
@@ -113,10 +115,11 @@ theorem splitClassOwner_unlisted (w : UInt32) (h : (w >>> 24).toUInt8 ∉ Class.
   simp [splitClassOwner, Class.ofByte_none _ h]
 
 -- Written down, not derived: these numbers are on the wire, so a change to one must fail the build.
-#guard Class.all.map Class.toByte == [0, 1, 2, 3, 4, 5, 6, 7, 128]
-#guard (List.range 256).all fun n => (Class.ofByte? n.toUInt8).isSome == (n ∈ [0, 1, 2, 3, 4, 5, 6, 7, 128])
+#guard Class.all.map Class.toByte == [0, 1, 2, 4, 5, 6, 7, 128]
+#guard (List.range 256).all fun n => (Class.ofByte? n.toUInt8).isSome == (n ∈ [0, 1, 2, 4, 5, 6, 7, 128])
 #guard splitClassOwner 0x80000009 == some (.command, 9)
 #guard splitClassOwner 0x09000001 == none
+#guard splitClassOwner 0x03000001 == none
 #guard classOwner .avatar 0x1000000 == none
 #guard classOwner .prop 7 == some 0x04000007
 
@@ -160,7 +163,7 @@ theorem commandSubIndex_roundtrip (t u : UInt32) (h : t < 0x10000) (hu : u ≤ 7
 
 /-- The class names as the emitters write them: the constructor name in snake case, upper case for C. -/
 def Class.cName : Class → String
-  | .unset => "unset" | .avatar => "avatar" | .trackedPart => "tracked_part" | .persona => "persona"
+  | .unset => "unset" | .avatar => "avatar" | .trackedPart => "tracked_part"
   | .prop => "prop" | .camera => "camera" | .light => "light" | .node => "node" | .command => "command"
 
 private def upper (s : String) : String := s.map Char.toUpper

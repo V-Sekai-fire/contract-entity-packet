@@ -15,12 +15,13 @@ The top byte of `class_owner` is a class, and the low 24 bits are the owner. `En
 | 0 | `unset` | never a real packet; a zeroed buffer | 0 |
 | 1 | `avatar` | a player's avatar root | 0 |
 | 2 | `tracked_part` | head, hands, hips of a player | the part |
-| 3 | `persona` | a simulated persona that is not a player | 0 |
 | 4 | `prop` | a moving thing with a mesh; the payload holds what changes every tick (see Prop payload) | the part, 0 is the whole |
 | 5 | `camera` | a camera | 0 |
 | 6 | `light` | a light | 0 |
 | 7 | `node` | a transform with nothing to draw | 0 |
 | 128 | `command` | a command that fits in one packet | the command type |
+
+3 was `persona`, a presence that is not a player. It told every receiver which participants are simulated, so it is retired. Numbers are not reused, so 3 stays empty.
 
 The `command` class reads the packet differently, because a command has no position, velocity, acceleration or rotation. Its data is bytes 4-39 followed by bytes 56-97, read as one run of 78 bytes. `gid`, `hlc`, `class_owner`, `sub_index` and the reserved tail stay where they are. `sub_index` is split: the low 16 bits are the command type, the high 16 bits are how many bytes of the run are used. Anything larger goes to the chunk store and the run holds its digest.
 

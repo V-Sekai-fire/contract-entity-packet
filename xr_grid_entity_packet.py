@@ -47,7 +47,6 @@ class Class(IntEnum):
     UNSET = 0
     AVATAR = 1
     TRACKED_PART = 2
-    PERSONA = 3
     PROP = 4
     CAMERA = 5
     LIGHT = 6
